@@ -20,6 +20,13 @@ const STORAGE_KEY = `sb-${PROJECT}-auth-token`;
 function matches(row, params){
   for(const [key, raw] of params){
     if(["select","order","limit","offset","on_conflict","columns"].includes(key)) continue;
+    if(key === "or"){
+      if(!raw.replace(/^\(|\)$/g, "").split(",").some(p => {
+        const at = p.indexOf(".");
+        return matches(row, [[p.slice(0, at), p.slice(at + 1)]]);
+      })) return false;
+      continue;
+    }
     const dot = raw.indexOf(".");
     const op = raw.slice(0, dot), val = raw.slice(dot + 1);
     const cell = row[key];
@@ -240,7 +247,6 @@ function createBackend(seed){
         generated_at: new Date().toISOString()
       });
     }
-    if(name === "admin_audit_log") return json(state.audit_log.slice(0, args.limit_n || 100));
     if(name === "admin_set_user_role"){
       const t = state.profiles.find(p => p.id === args.target_id);
       if(t) t.role = args.new_role;
@@ -426,7 +432,8 @@ function createBackend(seed){
         // array here instead would make "no settings row" look like success.
         return json({ code: "PGRST116", message: "JSON object requested, multiple (or no) rows returned" }, 406);
       }
-      return json(out);
+      const from = +url.searchParams.get("offset") || 0, limit = +url.searchParams.get("limit") || Infinity;
+      return json(out.slice(from, from + limit));
     }
 
     const body = JSON.parse(request.postData() || "null");

@@ -24,11 +24,14 @@ const brief = list => list.map(i => `${i.title || i.name || i.type} ${i.from}${i
   const { comingUp } = await import(pathToFileURL(path.join(__dirname, "..", "..", "src", "upcoming.js")).href);
 
   let got = brief(comingUp([], S, TODAY));
-  ok(got === "Ramadan 2027-02-08..2027-03-08 | Founding Day 2027-02-22 | Eid al-Fitr 2027-03-09 | National Day 2027-09-23",
-    "with nothing booked: Ramadan from the schedule, the fixed days, and Eid the day after Ramadan ends", got);
+  ok(got === "Ramadan 2027-02-08..2027-03-08 | Founding Day 2027-02-22 | Eid al-Fitr 2027-03-09 | Eid al-Adha 2027-05-16 | National Day 2027-09-23",
+    "with nothing booked: Ramadan from the schedule, the fixed days, Eid the day after Ramadan ends and Eid al-Adha 68 days on", got);
 
   got = brief(comingUp([], Object.assign({}, S, { periods: [Object.assign({}, RAMADAN, { end: "2027-03-09" })] }), TODAY));
-  ok(/Eid al-Fitr 2027-03-10/.test(got), "moving Ramadan's end in the schedule moves Eid with it", got);
+  ok(/Eid al-Fitr 2027-03-10 \| Eid al-Adha 2027-05-17/.test(got), "moving Ramadan's end in the schedule moves both Eids with it", got);
+
+  got = brief(comingUp([day("2027-05-13", "holiday", "Hajj break")], S, TODAY));
+  ok(/Eid al-Fitr 2027-03-09 \| Hajj break 2027-05-13 \|/.test(got) && !/Adha/.test(got), "Eid al-Adha steps aside once its days are marked", got);
 
   got = brief(comingUp([], Object.assign({}, S, { periods: [] }), TODAY));
   ok(got === "Founding Day 2027-02-22 | National Day 2027-09-23", "no Ramadan in the schedule: neither it nor Eid is guessed", got);
@@ -39,7 +42,7 @@ const brief = list => list.map(i => `${i.title || i.name || i.type} ${i.from}${i
 
   const eid = comingUp([day("2027-02-22", "holiday"), day("2027-03-09", "holiday", "Eid break"), day("2027-03-10", "holiday", "Eid break")], S, TODAY);
   got = brief(eid);
-  ok(got === "Ramadan 2027-02-08..2027-03-08 | Founding Day 2027-02-22 | Eid break 2027-03-09..2027-03-10 | National Day 2027-09-23",
+  ok(got === "Ramadan 2027-02-08..2027-03-08 | Founding Day 2027-02-22 | Eid break 2027-03-09..2027-03-10 | Eid al-Adha 2027-05-16 | National Day 2027-09-23",
     "days the admin marks take the place of the fixed and expected ones", got);
 
   const running = comingUp([day("2026-12-24", "leave"), day("2026-12-27", "leave"), day("2026-12-28", "leave")], S, TODAY);

@@ -236,6 +236,7 @@ register({
 
   // ---- Gap months, admins' view, the phone's row of verdicts, newcomers (2026-11-23) ----
   "Nothing logged in {m}.": "لم يُسجَّل شيء في {m}.",
+  "Nothing logged in {m} yet.": "لم يُسجَّل شيء في {m} بعد.",
   "Only time off was recorded: {x}.": "لم تُسجَّل إلا الإجازات: {x}.",
   "Recap counts logged days.": "يحتسب الملخص الأيام المسجّلة فقط.",
   "No recap yet.": "لا ملخص بعد.",

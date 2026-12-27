@@ -24,9 +24,11 @@ const ds = d => `${d.getFullYear()}-${pad(d.getMonth() + 1)}-${pad(d.getDate())}
 const me = D.profile(1, { role: "admin", full_name: "Motion Tester" });
 const now = new Date();
 const prevMonth = ds(new Date(now.getFullYear(), now.getMonth() - 1, 1)).slice(0, 7);
-// Every Sun-Thu workday of last month and this one to yesterday, 08:00-16:30.
+// Every Sun-Thu workday of the last two months and this one to yesterday, 08:00-16:30.
 const rows = [];
-for(let d = new Date(now.getFullYear(), now.getMonth() - 1, 1); ds(d) < ds(now); d.setDate(d.getDate() + 1)){
+// Two months back: in a month's first days Recap opens on the one before, and
+// there has to be another to step to.
+for(let d = new Date(now.getFullYear(), now.getMonth() - 2, 1); ds(d) < ds(now); d.setDate(d.getDate() + 1)){
   if(d.getDay() === 5 || d.getDay() === 6) continue;
   // String ids, as the real record has: the Edit button looks a row up by
   // its data attribute's text.

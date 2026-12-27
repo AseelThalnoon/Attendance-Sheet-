@@ -158,6 +158,13 @@ const MEASURE = (floor) => {
   };
   for(const [name, [sel, tab, section]] of Object.entries(probes)){
     await openTab(tab, section);
+    // The month of ten days ago: one that starts on a day off is empty at first.
+    if(tab === "log") await page.evaluate(() => {
+      const d = new Date(); d.setDate(d.getDate() - 10);
+      const sel = document.getElementById("logPeriodSelect");
+      sel.value = d.getFullYear() + "-" + String(d.getMonth() + 1).padStart(2, "0");
+      sel.dispatchEvent(new Event("change", { bubbles: true }));
+    });
     const h = await page.evaluate(s => {
       const el = Array.from(document.querySelectorAll(s)).find(e => e.getClientRects().length);
       return el ? Math.round(el.getBoundingClientRect().height) : null;

@@ -3889,6 +3889,11 @@
   .setting-row strong{display:block; font-size:14px; font-weight:600; color:var(--ink); line-height:1.3;}
   .setting-row em{display:block; font-style:normal; font-size:12.5px; color:var(--muted-2); margin-top:2px; line-height:1.4;}
   .setting-row:has(input:disabled){cursor:default;}
+  /* Leave Carry-Over: a person and a number, not a switch. */
+  .carry-row{cursor:default;}
+  .carry-row strong{overflow-wrap:anywhere;}
+  .carry-row em.is-over{color:var(--warn); font-weight:600;}
+  .carry-row input{width:84px; flex:0 0 auto; text-align:center; font-variant-numeric:tabular-nums;}
   .setting-row:has(input:disabled) .setting-row-text{opacity:.6;}
 
   input.switch{
@@ -7317,6 +7322,12 @@
      letters and digits are laid out left to right. Where it sits is still
      the drawing's business. */
   [dir="rtl"] svg text{unicode-bidi:plaintext;}
+  /* dir="auto" on an empty box means left to right, so an Arabic hint read
+     from the wrong side, its "…" first. What is typed still sets its own. */
+  [dir="rtl"] :is(input, textarea)[dir="auto"]:placeholder-shown{direction:rtl;}
+  /* The rule for drawings above also turned this one's "start" to the left. */
+  [dir="rtl"] .search-field svg{left:auto; right:10px;}
+  [dir="rtl"] .search-field input{padding-right:32px;}
   /* Letter-spacing pulls Arabic's joined letters apart, and this stylesheet
      tracks its small capitals out and its big figures in. In Arabic none of
      it applies. */
@@ -8986,6 +8997,14 @@
             </span>
             <svg class="console-nav-chevron" width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M9 6l6 6-6 6"/></svg>
           </button>
+          <button type="button" class="console-nav-item" role="tab" data-console-target="admin-carry" id="cnav-admin-carry" aria-selected="false" aria-controls="csec-admin-carry">
+            <span class="console-nav-icon"><svg width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="3.5" y="5" width="17" height="15.5" rx="2.5"/><path d="M3.5 10h17M8 3v4M16 3v4M8.5 15.2h6.5M12.8 13l2.2 2.2-2.2 2.2"/></svg></span>
+            <span class="console-nav-text">
+              <span class="console-nav-title">Leave Carry-Over</span>
+              <span class="console-nav-desc" id="cnavDescCarry">Unused leave from last year</span>
+            </span>
+            <svg class="console-nav-chevron" width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M9 6l6 6-6 6"/></svg>
+          </button>
           </div>
           <div class="console-nav-group" role="presentation">
             <p class="console-nav-group-title" aria-hidden="true">Everyone</p>
@@ -9074,6 +9093,21 @@
             <button type="button" class="link-btn" id="awayTodayBtn" hidden>This week</button>
           </div>
           <div id="awayList" class="away-list"></div>
+        </div>
+      </div>
+      <div class="console-section" data-section="admin-carry" id="csec-admin-carry" role="tabpanel" aria-labelledby="cnav-admin-carry" tabindex="0">
+        <div class="console-section-head">
+          <h3>Leave Carry-Over</h3>
+          <p id="carryIntro">Unused leave from last year. Up to 5 days each.</p>
+        </div>
+        <div>
+          <div id="carryList"></div>
+          <div class="console-commit-group console-commit" id="carryCommit" hidden>
+            <div class="form-actions">
+              <p class="console-dirty-note" id="carryNote" aria-live="polite"></p>
+              <button type="button" class="btn" id="saveCarryBtn">Save</button>
+            </div>
+          </div>
         </div>
       </div>
       <div class="console-section" data-section="admin-people" id="csec-admin-people" role="tabpanel" aria-labelledby="cnav-admin-people" tabindex="0">
@@ -9697,6 +9731,6 @@
      `node tools/stamp-release.mjs` moves it here and in sw.js together, a test
      fails until that has been run, and the published copy gets a label of its
      own from the build. -->
-<script type="module" src="app.js?v=v80"></script>
+<script type="module" src="app.js?v=v81"></script>
 </body>
 </html>

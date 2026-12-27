@@ -530,7 +530,7 @@ import {
   DAY_NAMES, DAY_FULL, TYPE_LABELS, typeLabel,
   EXCUSED_TYPES, HALF_TYPES, WORKED_TYPES, countsAsWorked, NO_TARGET_TYPES,
   DISMISS_KEY,
-  DEFAULT_SETTINGS, VAPID_PUBLIC_KEY, REMINDER_GRACE_MIN
+  DEFAULT_SETTINGS, VAPID_PUBLIC_KEY, REMINDER_GRACE_MIN, LEAVE_CARRY_MAX
 } from "./src/constants.js";
 import {
   uid, pad2, timeToMinutes, formatTime12, minutesToHoursStr, minutesOnlyStr,
@@ -542,6 +542,7 @@ import { rowToEntry, entryToRow } from "./src/entries.js";
 import { explainedError, friendlyError } from "./src/errors.js";
 import { makeSchedule } from "./src/schedule.js";
 import { makeRecap } from "./src/recap.js";
+import { leaveYear } from "./src/leave.js";
 import { comingUp, RAMADAN_NAME } from "./src/upcoming.js";
 import { getLang, isArabic, setLang, locale as appLocale, t, count, translateTree, retranslate, watch as watchTranslations,
   entries as labelDefaults, setOverrides as setLabelOverrides, getOverrides as getLabelOverrides } from "./src/i18n.js";
@@ -3665,38 +3666,38 @@ import { stepIn, positions, slideFrom, leave, flash, enter, pill, crossfade } fr
   var RAMADAN_DATES = [
     {year:2027, start:"2027-02-08", end:"2027-03-08"},
     {year:2028, start:"2028-01-28", end:"2028-02-25"},
-    {year:2029, start:"2029-01-16", end:"2029-02-14"},
-    {year:2030, start:"2030-01-06", end:"2030-02-03"},
-    {year:2031, start:"2030-12-26", end:"2031-01-24"}
+    {year:2029, start:"2029-01-16", end:"2029-02-13"},
+    {year:2030, start:"2030-01-05", end:"2030-02-03"},
+    {year:2031, start:"2030-12-26", end:"2031-01-23"}
   ];
+  // The next Ramadan the list doesn't cover yet, as a period to edit, or null.
+  // Matched by overlap: one whose start was moved a day for the moon sighting
+  // used to be offered a second time. Its hours are the last Ramadan's on the
+  // list, or six from the usual start (Saudi labour law's cap for Muslim
+  // employees).
+  function nextRamadan(current, base){
+    var today = todayStr();
+    var next = RAMADAN_DATES.find(function(r){
+      return r.end >= today && !current.some(function(p){ return p.start && p.end && p.start <= r.end && p.end >= r.start; });
+    });
+    if(!next) return null;
+    var last = current.filter(function(p){ return RAMADAN_NAME.test(p.name || "") && p.standardIn && p.standardOut; })
+      .sort(function(a, b){ return a.start < b.start ? -1 : 1; }).pop();
+    var endMin = (timeToMinutes(base.standardIn) + 360) % (24*60);
+    var sin = last ? last.standardIn : base.standardIn;
+    var sout = last ? last.standardOut : pad2(Math.floor(endMin/60)) + ":" + pad2(endMin%60);
+    return { name: "Ramadan " + next.year, start: next.start, end: next.end,
+      targetMin: spanMin(sin, sout), standardIn: sin, standardOut: sout };
+  }
 
   onId("addRamadanBtn", "click", function(){
     var current = readPeriodRows();
-    var today = todayStr();
-
-    // Next Ramadan that hasn't ended and isn't already in the list.
-    var next = RAMADAN_DATES.find(function(r){
-      if(r.end < today) return false;
-      return !current.some(function(p){ return p.start === r.start; });
-    });
+    var next = nextRamadan(current, settings);
     if(!next){
       showToast("Ramadan is already set up for the years available. Use \"+ Other Dates\" to add another range.", "info");
       return;
     }
-
-    // Saudi labour law caps Ramadan at 6 hours a day for Muslim employees.
-    var ramadanMin = 360;
-    var startMin = timeToMinutes(settings.standardIn);
-    var endMin = (startMin + ramadanMin) % (24*60);
-
-    current.push({
-      name: "Ramadan " + next.year,
-      start: next.start,
-      end: next.end,
-      targetMin: ramadanMin,
-      standardIn: settings.standardIn,
-      standardOut: pad2(Math.floor(endMin/60)) + ":" + pad2(endMin%60)
-    });
+    current.push(next);
     renderPeriodRows(current);
     setScheduleDirty(true);
 
@@ -3707,8 +3708,7 @@ import { stepIn, positions, slideFrom, leave, flash, enter, pill, crossfade } fr
   onId("addPeriodBtn", "click", function(){
     var wrap = document.getElementById("periodsList");
     var current = readPeriodRows();
-    var year = new Date().getFullYear();
-    current.push(shorterPeriod(year, settings));
+    current.push(shorterPeriod(settings));
     renderPeriodRows(current);
     setScheduleDirty(true);
     var rows = wrap.querySelectorAll("[data-period]");
@@ -3740,7 +3740,8 @@ import { stepIn, positions, slideFrom, leave, flash, enter, pill, crossfade } fr
   // "+ Other Dates": a month of shorter days to edit, three quarters of the
   // usual hours from the usual start. The hours are the times, so the
   // shorter day is a shorter Clock Out rather than a separate number.
-  function shorterPeriod(year, base){
+  function shorterPeriod(base){
+    var now = new Date(), year = now.getFullYear() + (now.getMonth() ? 1 : 0); // the next January to end
     var mins = Math.round((spanMin(base.standardIn, base.standardOut) || base.targetMin) * 0.75);
     var endMin = (timeToMinutes(base.standardIn) + mins) % (24*60);
     return {
@@ -3752,27 +3753,12 @@ import { stepIn, positions, slideFrom, leave, flash, enter, pill, crossfade } fr
 
   onId("addDefaultsRamadanBtn", "click", function(){
     var current = readPeriodRows("defaultsPeriodsList");
-    var today = todayStr();
-    var next = RAMADAN_DATES.find(function(r){
-      if(r.end < today) return false;
-      return !current.some(function(p){ return p.start === r.start; });
-    });
+    var next = nextRamadan(current, currentDefaultsSchedule());
     if(!next){
       showToast("Ramadan is already set up for the years available. Use \"+ Other Dates\" to add another range.", "info");
       return;
     }
-    var base = currentDefaultsSchedule();
-    var ramadanMin = 360; // Saudi labour law caps Ramadan at 6 hours a day.
-    var startMin = timeToMinutes(base.standardIn);
-    var endMin = (startMin + ramadanMin) % (24*60);
-    current.push({
-      name: "Ramadan " + next.year,
-      start: next.start,
-      end: next.end,
-      targetMin: ramadanMin,
-      standardIn: base.standardIn,
-      standardOut: pad2(Math.floor(endMin/60)) + ":" + pad2(endMin%60)
-    });
+    current.push(next);
     renderPeriodRows(current, "defaultsPeriodsList");
     setDefaultsDirty(true);
     var rows = document.querySelectorAll("#defaultsPeriodsList [data-period]");
@@ -3782,8 +3768,7 @@ import { stepIn, positions, slideFrom, leave, flash, enter, pill, crossfade } fr
   onId("addDefaultsPeriodBtn", "click", function(){
     var wrap = document.getElementById("defaultsPeriodsList");
     var current = readPeriodRows("defaultsPeriodsList");
-    var year = new Date().getFullYear();
-    current.push(shorterPeriod(year, currentDefaultsSchedule()));
+    current.push(shorterPeriod(currentDefaultsSchedule()));
     renderPeriodRows(current, "defaultsPeriodsList");
     setDefaultsDirty(true);
     var rows = wrap.querySelectorAll("[data-period]");
@@ -4005,6 +3990,24 @@ import { stepIn, positions, slideFrom, leave, flash, enter, pill, crossfade } fr
   function periodFromValue(v){
     if(v === "all") return {year:"all", month:"all"};
     return v.length === 4 ? {year:v, month:"all"} : {year:v.slice(0, 4), month:v};
+  }
+
+  // The day the screen was last drawn for. A phone keeps the app open for
+  // days, so the Log, Shortfall, Recap and Team stayed on December after the
+  // new year began (2026-12-27): a view left on "this month" moves on with
+  // the calendar, and one the person chose stays where they put it.
+  // updateLiveClock() redraws when the day turns with the app on screen.
+  var drawnDay = todayStr();
+  function followCalendar(){
+    var today = todayStr(), was = monthKey(drawnDay), now = monthKey(today);
+    drawnDay = today;
+    if(was === now) return;
+    if(sharedPeriod && sharedPeriod.month === was) sharedPeriod = null;
+    recapMonth = null; recapYear = null;
+    if(teamMonth === was){
+      teamMonth = null;
+      if(tabIsOpen("team")) renderTeam();
+    }
   }
 
   // Keeps sharedPeriod valid against the data as it is now (a sync, an import, a
@@ -4913,24 +4916,14 @@ import { stepIn, positions, slideFrom, leave, flash, enter, pill, crossfade } fr
     setTimeout(function(){ todayStatusQueued = false; renderAll(); }, 0);
   }
 
-  // Annual Leave Days is a per-year entitlement. "Used" counts Annual Leave
-  // entries as a full day and Half Day Leave as half a day, within the
-  // current calendar year for whoever's data is currently loaded.
+  // Annual Leave Days is a per-year entitlement, plus whatever an admin let
+  // this person carry over from last year. "Used" counts Annual Leave entries
+  // as a full day and Half Day Leave as half a day, within the current
+  // calendar year for whoever's data is currently loaded (src/leave.js).
   function renderLeaveBalance(){
     var year = new Date().getFullYear();
-    var used = 0;
-    entries.forEach(function(e){
-      if(yearKey(e.date) !== String(year)) return;
-      // Only scheduled workdays consume entitlement. "Apply to Everyone" writes
-      // every calendar day in its range, so a Sun–Sat leave block used to bill
-      // 7 days against a 5-day working week — quietly costing the employee two
-      // days of statutory leave per range.
-      if(!isScheduled(e.date)) return;
-      if(e.type === "leave") used += 1;
-      else if(e.type === "halfleave") used += 0.5;
-    });
-    var entitlement = settings.annualLeaveDays;
-    var remaining = entitlement - used;
+    var y = leaveYear(entries, settings, year, isScheduled);
+    var used = y.used, entitlement = y.total, remaining = y.left;
 
     function fmtDays(n){
       var rounded = Math.round(n * 2) / 2; // nearest half-day
@@ -4950,7 +4943,8 @@ import { stepIn, positions, slideFrom, leave, flash, enter, pill, crossfade } fr
       el.className = "stat-value" + (remaining <= 2 ? " warn" : "");
     }
     document.getElementById("leaveBalanceDetail").textContent =
-      fmtDays(used) + " of " + fmtDays(entitlement) + " used this year";
+      fmtDays(used) + " of " + fmtDays(entitlement) + (y.carried
+        ? " used · " + fmtDays(y.carried) + " from " + (year - 1) : " used this year");
     // The bar fills with what is used, the way a storage bar does, and takes
     // the figure's colour when the balance is low or gone.
     var share = entitlement > 0 ? Math.min(1, Math.max(0, used / entitlement)) : (used > 0 ? 1 : 0);
@@ -5233,7 +5227,9 @@ import { stepIn, positions, slideFrom, leave, flash, enter, pill, crossfade } fr
           '<p class="first-run-sub">Use <strong>Add Entry</strong> above to record a day by hand, or clock in from the <strong>Overview</strong> tab.</p>' +
         '</div>';
     } else {
-      empty.textContent = "No days match these filters.";
+      // The first days of a month: nothing was filtered, there is just nothing yet.
+      empty.textContent = anyFilterActive() || getMonthFilter() === "all" ? "No days match these filters."
+        : "Nothing logged in " + monthLabel(getMonthFilter()) + " yet.";
     }
     empty.style.display = allRows.length ? "none" : "block";
 
@@ -5497,7 +5493,7 @@ import { stepIn, positions, slideFrom, leave, flash, enter, pill, crossfade } fr
     var monthlyEmptyEl = document.getElementById("monthlyEmpty");
     monthlyEmptyEl.textContent = scope.length
       ? "No regular workdays logged for this period."
-      : "No entries yet.";
+      : entries.length ? "Nothing logged in " + yf + " yet." : "No entries yet.";
     monthlyEmptyEl.style.display = stats.length ? "none" : "block";
 
     renderTrendChart(document.getElementById("monthlyChart"), stats.map(function(m){
@@ -5552,8 +5548,12 @@ import { stepIn, positions, slideFrom, leave, flash, enter, pill, crossfade } fr
       recapForUser = viewedUserId; recapMonth = null; recapYear = null;
     }
     if(!recapMonth) recapMonth = recapCalc.defaultMonth(entries, today);
-    if(!recapYear) recapYear = today.slice(0, 4);
     var bounds = recapCalc.range(entries, today);
+    // Like the month: in the first days of January, the year that just ended.
+    if(!recapYear){
+      recapYear = recapCalc.defaultMonth(entries, today).slice(0, 4);
+      if(!bounds || recapYear < bounds.firstMonth.slice(0, 4)) recapYear = today.slice(0, 4);
+    }
     var html, title, atStart, atEnd;
     if(recapMode === "year"){
       var y = recapCalc.yearRecap(entries, recapYear, today, settings.workDays, weekStartDate);
@@ -5711,7 +5711,8 @@ import { stepIn, positions, slideFrom, leave, flash, enter, pill, crossfade } fr
     if(ev.key !== "ArrowLeft" && ev.key !== "ArrowRight") return;
     if(isEditableTarget(ev.target)) return;
     ev.preventDefault();
-    var btn = document.getElementById(ev.key === "ArrowLeft" ? "teamPrevMonth" : "teamNextMonth");
+    var back = ev.key === (document.documentElement.dir === "rtl" ? "ArrowRight" : "ArrowLeft");
+    var btn = document.getElementById(back ? "teamPrevMonth" : "teamNextMonth");
     if(btn && !btn.disabled) btn.click();
   });
   // "n" jumps straight to the manual-entry form from anywhere in the app —
@@ -5941,6 +5942,7 @@ import { stepIn, positions, slideFrom, leave, flash, enter, pill, crossfade } fr
   }
 
   function renderAll(){
+    followCalendar();
     populateFilters();
     renderStats();
     renderOverviewFirstRun();
@@ -6770,6 +6772,9 @@ import { stepIn, positions, slideFrom, leave, flash, enter, pill, crossfade } fr
     var stickyTime = document.getElementById("stickyClockTime");
     if(stickyTime) stickyTime.textContent = h12 + ":" + pad2(d.getMinutes()) + " " + period;
     paintLiveShift();
+    // Midnight with the app open: today, this month and this year have moved.
+    // Asked again each second while somebody is in the middle of something.
+    if(drawnDay !== todayStr() && currentUser && dataLoadedAt && appIsIdle()) renderAll();
   }
   // quiet: the caller says it in a toast of its own (the clock-out's, which
   // carries Undo), so this must not raise a second one beside it.
@@ -11618,14 +11623,16 @@ import { stepIn, positions, slideFrom, leave, flash, enter, pill, crossfade } fr
   // may not work. It is invisible from their side, so it is surfaced here.
   var adminSettingsOwners = null;   // null = not loaded yet, Set once fetched
   var adminScheduleKeys = {};       // user id -> scheduleKey of their own row
+  var adminSettingsById = {};       // user id -> their settings, as saved
 
   async function loadAdminSettingsOwners(){
     try{
       var res = await supabase.from("user_settings").select("user_id,settings");
       if(res.error) throw res.error;
       adminSettingsOwners = new Set((res.data || []).map(function(r){ return r.user_id; }));
-      adminScheduleKeys = {};
+      adminScheduleKeys = {}; adminSettingsById = {};
       (res.data || []).forEach(function(r){
+        adminSettingsById[r.user_id] = r.settings;
         try{ adminScheduleKeys[r.user_id] = scheduleKey(r.settings); }catch(e){ /* unreadable: no mark */ }
       });
     }catch(err){
@@ -12133,6 +12140,10 @@ import { stepIn, positions, slideFrom, leave, flash, enter, pill, crossfade } fr
     if(JSON.stringify(oldV.periods || []) !== JSON.stringify(newV.periods || [])){
       bits.push("Seasonal hours " + (isNew ? "set" : "updated"));
     }
+    Object.keys(Object.assign({}, oldV.leaveCarry, newV.leaveCarry)).sort().forEach(function(y){
+      var d = fieldDiff("Leave carried into " + y, ((oldV.leaveCarry || {})[y] || 0) + "d", ((newV.leaveCarry || {})[y] || 0) + "d");
+      if(d) bits.push(d);
+    });
     return bits.length ? bits.join(" · ") : "Schedule saved";
   }
 
@@ -12174,10 +12185,11 @@ import { stepIn, positions, slideFrom, leave, flash, enter, pill, crossfade } fr
     return "—";
   }
 
-  // The RPC takes a row limit but no offset, so "show more" raises the ceiling
-  // and re-fetches rather than paging. At audit-log scale that is cheaper than
-  // it sounds, and it keeps the newest rows correct when activity is ongoing.
-  var AUDIT_PAGE = 100;
+  // "Show more" raises the ceiling and re-fetches rather than paging: cheaper
+  // than it sounds at this scale, and it keeps the newest rows correct when
+  // activity is ongoing. The server sends at most AUDIT_MAX rows at a time;
+  // past that, the dates are the way to older ones.
+  var AUDIT_PAGE = 100, AUDIT_MAX = 1000;
   var auditLimit = AUDIT_PAGE;
   var auditRowsCache = [];
 
@@ -12197,22 +12209,33 @@ import { stepIn, positions, slideFrom, leave, flash, enter, pill, crossfade } fr
     var since = document.getElementById("auditFilterSince").value || "";
     var until = document.getElementById("auditFilterUntil").value || "";
     var search = (document.getElementById("auditFilterSearch").value || "").trim().toLowerCase();
+    // The dates are asked of the server, as days on this clock. They used to be
+    // picked out of the newest rows already fetched, by UTC day: a filter for
+    // last month said "Nothing matches" once enough had happened since, and
+    // midnight to 3am filed under the day before (2026-12-27). The words are
+    // still looked for here, so a search fetches all it can.
+    var want = search ? AUDIT_MAX : Math.min(auditLimit, AUDIT_MAX);
     var res;
     try{
-      res = await supabase.rpc("admin_audit_log",
-        {limit_n: auditLimit, filter_action: action, filter_user: who});
+      var q = supabase.from("audit_log")
+        .select("id,actor_email,action,table_name,record_id,target_email,entry_date,old_values,new_values,created_at");
+      if(action) q = q.eq("action", action);
+      if(who) q = q.or("target_user_id.eq." + who + ",actor_id.eq." + who);
+      if(since) q = q.gte("created_at", dateFromStr(since).toISOString());
+      if(until){
+        var next = dateFromStr(until);
+        next.setDate(next.getDate() + 1);
+        q = q.lt("created_at", next.toISOString());
+      }
+      res = await q.order("created_at", {ascending: false}).limit(want);
       if(res.error) throw res.error;
     }catch(err){
       showToast("Couldn't load the activity log: " + friendlyError(err), "error");
       return;
     }
     var fetched = res.data || [];
-    // The RPC takes no date range or text filter, so both are applied here.
     // The count below reports what is actually on screen, not what was fetched.
     var rows = fetched.filter(function(r){
-      var day = (r.created_at || "").slice(0,10);
-      if(since && day < since) return false;
-      if(until && day > until) return false;
       if(search){
         var hay = ((r.actor_email||"") + " " + (r.target_email||"") + " " +
           (AUDIT_LABELS[r.action]||r.action||"") + " " + auditDetail(r)).toLowerCase();
@@ -12235,11 +12258,11 @@ import { stepIn, positions, slideFrom, leave, flash, enter, pill, crossfade } fr
     empty.textContent = filtered ? "Nothing matches these filters." : "No activity recorded yet.";
     empty.style.display = rows.length ? "none" : "block";
     document.getElementById("auditCount").textContent =
-      rows.length + (fetched.length >= auditLimit ? "+" : "") +
+      rows.length + (fetched.length >= want ? "+" : "") +
       " entr" + (rows.length === 1 ? "y" : "ies");
     // Only offer more when the fetch came back full — otherwise this is all of it.
     document.getElementById("auditMoreWrap").style.display =
-      fetched.length >= auditLimit ? "" : "none";
+      fetched.length >= want && want < AUDIT_MAX ? "" : "none";
 
     rows.forEach(function(r){
       var tr = document.createElement("tr");
@@ -13750,7 +13773,7 @@ import { stepIn, positions, slideFrom, leave, flash, enter, pill, crossfade } fr
     try{
       var checks = Promise.all([
         // Clocked in, never clocked out, on a day that has already ended. These
-        // are the days that quietly count as a full shortfall in the aggregates.
+        // days are left out of every average and total (shortfallState).
         findEntries(function(q){
           return q.not("clock_in","is",null).is("clock_out",null).lt("date", today);
         }, HEALTH_ROW_LIMIT),
@@ -13795,7 +13818,7 @@ import { stepIn, positions, slideFrom, leave, flash, enter, pill, crossfade } fr
       findings.push({
         count: results[0].count,
         title: results[0].count === 1 ? "1 open shift from a past day" : results[0].count + " open shifts from past days",
-        note: "Someone clocked in and never clocked out. Each one counts as a full day's shortfall until it is corrected.",
+        note: "Someone clocked in and never clocked out. The day counts for nothing until the clock-out is added.",
         clear: "No unfinished shifts.",
         rowsTotal: results[0].count,
         rows: results[0].rows.map(function(r){
@@ -13853,31 +13876,38 @@ import { stepIn, positions, slideFrom, leave, flash, enter, pill, crossfade } fr
   onId("auditFilterUntil", "change", resetAuditPaging);
   onId("auditFilterSearch", "input", resetAuditPaging);
 
-  // The public holidays marked this year, counted as distinct DATES, not
-  // rows: one company holiday writes one entry per person, so a row count
+  // The public holidays marked from this year on, counted as distinct DATES,
+  // not rows: one company holiday writes one entry per person, so a row count
   // would report nine people off on one day as nine days off. Said on the
-  // menu row as a count and in the section as the dates themselves, so the
-  // row's number can be checked before another one is marked. Bounded,
-  // because the honest answer for a small team is a handful and a runaway
-  // query here would be paid on every admin open.
+  // menu row as a count and in the section as the dates themselves, a line
+  // for each year, so the row's number can be checked before another one is
+  // marked. In December the row is about the coming year, the one to set up:
+  // it used to know this year only, so 2027's days, marked in December, were
+  // nowhere to be seen (2026-12-27). Bounded, because the honest answer for a
+  // small team is a handful and a runaway query here would be paid on every
+  // admin open.
   async function renderCompanyDaysCount(){
     var list = document.getElementById("companyDaysList");
     try{
-      var y = String(new Date().getFullYear());
+      var now = new Date(), y = now.getFullYear() + (now.getMonth() === 11 ? 1 : 0);
       var res = await supabase.from("entries").select("date")
-        .eq("type", "holiday").gte("date", y + "-01-01").lte("date", y + "-12-31")
-        .limit(2000);
+        .eq("type", "holiday").gte("date", now.getFullYear() + "-01-01")
+        .order("date").limit(2000);
       if(res.error) throw res.error;
       var days = {};
       (res.data || []).forEach(function(r){ days[r.date] = 1; });
-      var dates = Object.keys(days).sort();
-      var n = dates.length;
+      var byYear = groupBy(Object.keys(days).sort().map(function(d){ return {date: d}; }), yearKey);
+      var n = (byYear[y] || []).length;
       setNavDesc("cnavDescBulk", n
         ? n + (n === 1 ? " public holiday in " : " public holidays in ") + y
         : "No public holidays in " + y + " yet");
       if(list){
-        list.hidden = !n;
-        list.textContent = n ? "Public holidays in " + y + ": " + dates.map(fmtDateNoYear).join(", ") + "." : "";
+        var years = Object.keys(byYear).sort();
+        list.hidden = !years.length;
+        list.innerHTML = years.map(function(k){
+          return '<span style="display:block;">' + escapeHtml("Public holidays in " + k + ": " +
+            byYear[k].map(function(e){ return fmtDateNoYear(e.date); }).join(", ") + ".") + '</span>';
+        }).join("");
       }
     }catch(err){
       // A figure that could not be read must not read as zero.
@@ -14027,6 +14057,149 @@ import { stepIn, positions, slideFrom, leave, flash, enter, pill, crossfade } fr
   onId("awayTodayBtn", "click", function(){ awayWeekOffset = 0; loadWhosAway(); });
   onId("cnav-admin-away", "click", function(){ loadWhosAway(); });
 
+  // ---------- Leave Carry-Over (Admin) ----------
+  // Unused leave moves to the next year when an admin says so, up to the
+  // policy's limit (owner, 2026-12-27; src/leave.js). The list arrives filled
+  // in from each person's own record. Somebody with no leave logged all year
+  // is listed apart and starts at 0: that is more often leave nobody typed in
+  // than a year without a day off.
+  var carryRows = null, carryDirty = false, carrySeq = 0;
+
+  // December sets the coming year up; from January on it is this year's.
+  function carryInto(){
+    var now = new Date();
+    return now.getFullYear() + (now.getMonth() === 11 ? 1 : 0);
+  }
+  function carryDays(n){ return n + " " + (n === 1 ? "day" : "days"); }
+  // What a Save would write: a changed figure, or one never saved that isn't
+  // simply nothing.
+  function carryPending(r){
+    return r.saved === undefined ? r.value !== 0 || r.suggested !== 0 : r.value !== r.saved;
+  }
+  async function loadLeaveCarry(drawAfter){
+    if(!isAdmin) return;
+    var seq = ++carrySeq, to = carryInto(), from = to - 1;
+    document.getElementById("carryIntro").textContent =
+      "Unused leave from " + from + ", to use by the end of " + to + ". Up to " + LEAVE_CARRY_MAX + " days each.";
+    var list = document.getElementById("carryList");
+    var byUser = {};
+    try{
+      for(var at = 0;; at += ENTRIES_PAGE_SIZE){
+        var res = await supabase.from("entries").select("user_id,date,type")
+          .gte("date", from + "-01-01").lte("date", from + "-12-31").in("type", ["leave", "halfleave"])
+          .order("date").order("user_id").range(at, at + ENTRIES_PAGE_SIZE - 1);
+        if(res.error) throw res.error;
+        (res.data || []).forEach(function(e){ (byUser[e.user_id] = byUser[e.user_id] || []).push(e); });
+        if((res.data || []).length < ENTRIES_PAGE_SIZE) break;
+      }
+      if(drawAfter) await drawAfter;
+      if(!adminSettingsOwners || !adminUsersCache.length) throw new Error("The people list didn't load.");
+    }catch(err){
+      if(seq !== carrySeq || carryDirty) return;
+      carryRows = null;
+      list.innerHTML = '<p class="away-empty">Couldn’t load everyone’s leave. ' + escapeHtml(friendlyError(err)) + '</p>';
+      paintCarryState();
+      return;
+    }
+    // A refresh never takes back what is being typed.
+    if(seq !== carrySeq || carryDirty) return;
+    carryRows = adminUsersCache.filter(function(u){ return !u.deactivated; }).map(function(u){
+      var s = normalizeSettings(adminSettingsById[u.id] || teamSchedule);
+      var y = leaveYear(byUser[u.id] || [], s, from, function(d){ return scheduledFor(s, d); });
+      var saved = s.leaveCarry && s.leaveCarry[to];
+      var suggested = y.used > 0 ? y.canCarry : 0;
+      return { id: u.id, name: u.full_name || u.email || "Someone", year: y, saved: saved, suggested: suggested,
+        value: saved === undefined ? suggested : saved };
+    }).sort(function(a, b){ return a.name.localeCompare(b.name); });
+    drawLeaveCarry(from);
+  }
+  function drawLeaveCarry(from){
+    var rowHtml = function(r){
+      var i = carryRows.indexOf(r), left = r.year.left;
+      // Leave logged after the figure was saved can leave fewer days than it.
+      var over = r.saved > r.year.canCarry;
+      return '<div class="setting-row carry-row">' +
+        '<span class="setting-row-text"><strong id="carryName' + i + '"><bdi>' + escapeHtml(r.name) + '</bdi></strong>' +
+          '<em id="carryLeft' + i + '"' + (over ? ' class="is-over"' : "") + '>' + (left > 0 ? (over ? "Only " : "") + left + " of " + r.year.total + " days left" : "No days left") + '</em></span>' +
+        '<input type="number" min="0" max="' + r.year.canCarry + '" step="0.5" inputmode="decimal" data-carry="' + i + '" value="' + r.value + '"' +
+          ' aria-labelledby="carryName' + i + '" aria-describedby="carryLeft' + i + '"' + (r.year.canCarry || r.value ? "" : " disabled") + '>' +
+      '</div>';
+    };
+    var some = carryRows.filter(function(r){ return r.year.used > 0; });
+    var none = carryRows.filter(function(r){ return !r.year.used; });
+    document.getElementById("carryList").innerHTML =
+      (some.length ? '<div class="setting-list">' + some.map(rowHtml).join("") + '</div>' : "") +
+      (none.length ? '<p class="console-subhead settings-group-gap">No leave logged in ' + from + '</p>' +
+        '<p class="settings-hint">Ask them first. They may have taken leave without logging it.</p>' +
+        '<div class="setting-list">' + none.map(rowHtml).join("") + '</div>' : "");
+    paintCarryState();
+  }
+  function paintCarryState(){
+    var to = carryInto(), rows = carryRows || [];
+    var pending = rows.filter(carryPending).length, anySaved = rows.some(function(r){ return r.saved !== undefined; });
+    var btn = document.getElementById("saveCarryBtn");
+    btn.disabled = !pending;
+    btn.textContent = "Save for " + to;
+    var commit = document.getElementById("carryCommit");
+    commit.hidden = !carryRows;
+    commit.classList.toggle("is-dirty", !!pending);
+    document.getElementById("carryNote").textContent = !pending ? "" : anySaved || carryDirty ? "Unsaved changes" : "Filled in for you. Not saved yet.";
+    var given = rows.filter(function(r){ return r.saved > 0; });
+    var days = given.reduce(function(n, r){ return n + r.saved; }, 0);
+    setNavDesc("cnavDescCarry", given.length ? carryDays(days) + " carried into " + to : "Unused leave from " + (to - 1));
+  }
+  onId("carryList", "input", function(ev){
+    var r = carryRows && carryRows[ev.target.getAttribute("data-carry")];
+    if(!r) return;
+    r.value = Number(ev.target.value);
+    carryDirty = true;
+    paintCarryState();
+  });
+  onId("saveCarryBtn", "click", async function(){
+    var btn = this, to = carryInto();
+    var wrong = carryRows.find(function(r){
+      return carryPending(r) && !(r.value >= 0 && r.value <= r.year.canCarry && r.value * 2 === Math.round(r.value * 2));
+    });
+    if(wrong){
+      showToast(wrong.name + " can carry over " + (wrong.year.canCarry ? "up to " + carryDays(wrong.year.canCarry) + ", in whole or half days." : "nothing: no days are left."), "error");
+      return;
+    }
+    var pending = carryRows.filter(carryPending);
+    var given = carryRows.filter(function(r){ return r.value > 0; });
+    var days = given.reduce(function(n, r){ return n + r.value; }, 0);
+    if(!await showConfirm(
+      given.length ? carryDays(days) + " in all, for " + given.length + " " + (given.length === 1 ? "person" : "people") + "." : "Nobody will carry any leave over.",
+      {title: "Carry leave into " + to + "?", confirmText: "Save"})) return;
+    btn.disabled = true; btn.textContent = "Saving…";
+    var failed = [];
+    try{
+      // Read again: people can change their own times, and writing back the
+      // copy this screen opened with would undo that.
+      var cur = await supabase.from("user_settings").select("user_id,settings");
+      if(cur.error) throw cur.error;
+      var byId = {};
+      (cur.data || []).forEach(function(x){ byId[x.user_id] = x.settings; });
+      for(var i = 0; i < pending.length; i++){
+        var r = pending[i];
+        var next = normalizeSettings(byId[r.id] || teamSchedule);
+        next.leaveCarry = Object.assign({}, next.leaveCarry);
+        next.leaveCarry[to] = r.value;
+        try{
+          await sbSaveSettings(r.id, next);
+          r.saved = r.value;
+          adminSettingsById[r.id] = next;
+          if(r.id === viewedUserId){ settings = next; renderLeaveBalance(); }
+        }catch(err){ failed.push(r.name); }
+      }
+      carryDirty = failed.length > 0;
+      showToast(failed.length ? "Couldn't save for " + failed.join(", ") + ". Save again to retry." : "Carry-over saved.",
+        failed.length ? "error" : "success");
+    }catch(err){
+      showToast("Couldn't save: " + friendlyError(err), "error");
+    }
+    paintCarryState();
+  });
+
   async function renderAdmin(){
     // Belt and braces. The tab button is hidden for employees and every RPC and
     // policy behind this screen re-checks is_admin() server-side, but a stale
@@ -14058,6 +14231,7 @@ import { stepIn, positions, slideFrom, leave, flash, enter, pill, crossfade } fr
       peopleReady,
       renderAdminStats(),
       loadWhosAway(peopleReady).catch(function(){}),
+      loadLeaveCarry(Promise.all([ownersReady, peopleReady])).catch(function(){}),
       resetAuditPaging(),
       renderCrashLog(),
       loadAppSettings(),
@@ -14384,7 +14558,7 @@ import { stepIn, positions, slideFrom, leave, flash, enter, pill, crossfade } fr
 
       pushNotifs = []; pushNotifsLoaded = false; pushNotifsError = null;
       teamSettingsCache = null; teamRowsCache = []; teamMonth = null;
-      adminUsersCache = []; adminSettingsOwners = null;
+      adminUsersCache = []; adminSettingsOwners = null; adminSettingsById = {}; carryRows = null; carryDirty = false;
       auditRowsCache = []; auditLimit = AUDIT_PAGE;
       notifySelectedIds = new Set(); notifyReachCache = null; notifyHistoryRows = [];
       announcementHiddenAt = null;
@@ -14394,7 +14568,7 @@ import { stepIn, positions, slideFrom, leave, flash, enter, pill, crossfade } fr
       // ones with markup of their own inside (the Admin overview's stat cards,
       // say) hold figures rather than people, and are left alone.
       ["adminUsersList", "auditBody", "crashBody", "notifyPeopleList", "awayList",
-       "teamList", "teamActivityList", "teamSummary", "comingUpList", "notifList",
+       "teamList", "teamActivityList", "teamSummary", "comingUpList", "carryList", "notifList",
        "viewerSelect", "logBody", "pushDevicesList", "passkeyList"].forEach(function(id){
         var el = document.getElementById(id);
         if(el) el.innerHTML = "";

@@ -92,7 +92,6 @@ const RPC = {
   admin_list_users: PROFILES.map((p,i) => Object.assign({}, p, {
     entry_count: 100 + i, last_sign_in_at: new Date().toISOString(), deactivated: i === 2
   })),
-  admin_audit_log: AUDIT,
 };
 
 function builder(table, rpcName){
@@ -112,6 +111,7 @@ function builder(table, rpcName){
     if(table === "user_settings") return kind === "single"
       ? {data:{settings:{}}, error:null} : {data:SETTINGS_ROWS, error:null};
     if(table === "app_settings") return {data:APP_SETTINGS, error:null};
+    if(table === "audit_log") return {data:AUDIT, error:null};
     return {data:[], error:null};
   };
   const proxy = new Proxy(function(){}, {get(_, p){
@@ -413,8 +413,9 @@ async function boot(browser, server, query){
     // somewhere to be read that is not the Supabase dashboard. 10: +1 for
     // Who's Away. 9: Overview and Backup & Storage became Data & Backup.
     // 10: +1 for Labels, the team's own wording for any text (2026-11-22).
-    ok(s.count === 10, "the console is split into ten sections", JSON.stringify(s.count));
-    ok(s.sections === 10, "every nav row has a section behind it", JSON.stringify(s.sections));
+    // 11: +1 for Leave Carry-Over (2026-12-27).
+    ok(s.count === 11, "the console is split into eleven sections", JSON.stringify(s.count));
+    ok(s.sections === 11, "every nav row has a section behind it", JSON.stringify(s.sections));
     ok(s.paired && s.controls, "each nav row points at the section it selects", JSON.stringify(s));
     ok(s.shown.length === 1 && s.selected.length === 1 && s.shown[0] === s.selected[0],
       "exactly one section shows, and the nav agrees which", JSON.stringify(s));

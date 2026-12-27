@@ -9,9 +9,10 @@ import { dateFromStr, dateToStr } from "./time.js";
 // A period on the schedule is Ramadan when its name says so.
 var RAMADAN_NAME = /ramad|رمضان/i;
 // The two Saudi public holidays with a fixed Gregorian date. The others
-// follow the moon, and those dates are the admin's to set: Eid al-Fitr is
+// follow the moon, and those dates are the admin's to set: both Eids are
 // taken from the end of the schedule's Ramadan and marked as expected until
-// an admin marks the real days (Admin > Company-Wide Days).
+// an admin marks the real days (Admin > Company-Wide Days). Eid al-Adha is
+// 68 days after Eid al-Fitr, 69 in a few years (Umm al-Qura, to 2035).
 var FIXED_DAYS = [
   { md: "02-22", title: "Founding Day" },
   { md: "09-23", title: "National Day" }
@@ -19,6 +20,7 @@ var FIXED_DAYS = [
 // How far an admin's own Eid days may sit from the expected one and still be
 // the same Eid.
 var EID_SLACK_DAYS = 6;
+var EID_ADHA_AFTER = 68;
 
 function addDays(s, n){ var d = dateFromStr(s); d.setDate(d.getDate() + n); return dateToStr(d); }
 function daysBetween(a, b){ return Math.round((dateFromStr(b) - dateFromStr(a)) / 86400000); }
@@ -86,9 +88,11 @@ function comingUp(entries, settings, today, limit){
     items.push({ kind: "period", from: p.start, to: p.end, title: ramadan ? "Ramadan" : "", name: ramadan ? "" : p.name,
       standardIn: p.standardIn, standardOut: p.standardOut });
     if(ramadan){
-      var eid = addDays(p.end, 1);
-      if(!marked(addDays(eid, -EID_SLACK_DAYS), addDays(eid, EID_SLACK_DAYS)))
-        items.push({ kind: "eid", type: "holiday", from: eid, to: eid, days: 1, title: "Eid al-Fitr" });
+      [["Eid al-Fitr", 1], ["Eid al-Adha", 1 + EID_ADHA_AFTER]].forEach(function(e){
+        var eid = addDays(p.end, e[1]);
+        if(!marked(addDays(eid, -EID_SLACK_DAYS), addDays(eid, EID_SLACK_DAYS)))
+          items.push({ kind: "eid", type: "holiday", from: eid, to: eid, days: 1, title: e[0] });
+      });
     }
   });
 

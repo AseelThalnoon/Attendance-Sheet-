@@ -57,6 +57,8 @@ const SUITES = [
   "regression/whos-away.js",
   "regression/recap.js",
   "regression/coming-up.js",
+  "regression/leave-carry.js",
+  "regression/new-year.js",
   "regression/motion.js",
   "regression/arabic.js",
   "regression/labels.js",
@@ -93,6 +95,8 @@ const argJobs = (() => {
 })();
 const JOBS = Math.max(1, Math.min(parseInt(argJobs, 10) || 4, os.cpus().length || 1));
 
+const SUITE_MAX_MS = 15 * 60000;
+
 const results = [];
 const runStarted = Date.now();
 
@@ -102,7 +106,9 @@ function runSuite(suite){
     // --require no-network.js: every suite's browsers answer *.supabase.co
     // themselves rather than reaching the live project (see that file).
     const child = spawn(process.execPath, ["--require", path.join(__dirname, "no-network.js"), path.join(__dirname, suite)], {
-      cwd: __dirname, stdio: ["ignore", "pipe", "pipe"]
+      cwd: __dirname, stdio: ["ignore", "pipe", "pipe"],
+      // A suite that crashes with its browser still open never ends by itself.
+      timeout: SUITE_MAX_MS
     });
     const out = [];
     child.stdout.on("data", d => out.push(d));

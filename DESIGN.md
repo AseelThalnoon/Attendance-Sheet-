@@ -1310,7 +1310,7 @@ gone because the header's refresh (and pull-to-refresh) reloads the console.
 The health readout rides on the Data & Backup nav row, the way every row says
 what its section holds.
 
-- **Most used first.** *People* (People, Team Schedule, Who's Away), then
+- **Most used first.** *People* (People, Team Schedule, Who's Away, Leave Carry-Over), then
   *Everyone* (Company-Wide Days, Notifications, Announcement), then *System*
   (Data & Backup, Activity Log, Crash Reports). People opens first on a wide
   screen.
