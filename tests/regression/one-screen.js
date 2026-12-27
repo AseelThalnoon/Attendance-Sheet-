@@ -253,19 +253,19 @@ function ok(cond, name, detail){
   }
 
   // The sized loop above only ever sees Trends' default Monthly sub-tab —
-  // Weekly sits in the same panel with more, shorter rows and is never
-  // otherwise measured against the frame.
+  // Yearly sits in the same panel and is never otherwise measured against
+  // the frame.
   await page.evaluate(() => document.querySelector('.tab-btn[data-tab="trends"]').click());
   for(const [w, h] of SIZES){
     await page.setViewportSize({width: w, height: h});
-    await page.evaluate(() => document.querySelector('.sub-tab-btn[data-subtab="weekly"]').click());
+    await page.evaluate(() => document.querySelector('.sub-tab-btn[data-subtab="yearly"]').click());
     await page.waitForTimeout(400);
     const m = await page.evaluate(() => ({
       page: document.documentElement.scrollHeight - window.innerHeight,
       main: document.getElementById("main").scrollHeight - document.getElementById("main").clientHeight
     }));
-    ok(m.page <= 1, `trends/weekly @ ${w}x${h} — the page does not scroll`, `scrollHeight over viewport by ${m.page}px`);
-    ok(m.main <= 1, `trends/weekly @ ${w}x${h} — the frame holds, the panel scrolls`, `main overflows its own box by ${m.main}px`);
+    ok(m.page <= 1, `trends/yearly @ ${w}x${h} — the page does not scroll`, `scrollHeight over viewport by ${m.page}px`);
+    ok(m.main <= 1, `trends/yearly @ ${w}x${h} — the frame holds, the panel scrolls`, `main overflows its own box by ${m.main}px`);
   }
 
   // The Overview owns the whole frame: its card must not be left standing.
@@ -498,7 +498,7 @@ function ok(cond, name, detail){
   // zero-size accordion head and read every assertion below as a false pass.
   await page.evaluate(() => document.querySelector('.tab-btn[data-tab="trends"]').click());
   await page.waitForTimeout(250);
-  for(const subtab of ["weekly", "monthly"]){
+  for(const subtab of ["yearly", "monthly"]){
     await page.evaluate(s => document.querySelector('.sub-tab-btn[data-subtab="' + s + '"]').click(), subtab);
     await page.waitForTimeout(250);
     await checkSections(`trends/${subtab}`, ".sub-tab-panel.active");
@@ -508,8 +508,9 @@ function ok(cond, name, detail){
   // end — 1440x900 has room for both in full, so the flex-shrink fight
   // between the chart and the table underneath it never triggers there.
   await page.setViewportSize({width: 1280, height: 720});
+  await page.evaluate(() => document.querySelector('.sub-tab-btn[data-subtab="yearly"]').click());
   await page.waitForTimeout(250);
-  await checkSections("trends/weekly (short)", ".sub-tab-panel.active");
+  await checkSections("trends/yearly (short)", ".sub-tab-panel.active");
   await page.evaluate(() => document.querySelector('.sub-tab-btn[data-subtab="monthly"]').click());
   await page.waitForTimeout(250);
   await checkSections("trends/monthly (short)", ".sub-tab-panel.active");

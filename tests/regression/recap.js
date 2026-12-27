@@ -85,6 +85,10 @@ const day = (date, start, len, extra) => Object.assign({
       "today's open shift is not counted as a finished day", m.cur.workdays + " " + JSON.stringify(m.cur.days.slice(-1)));
     ok(m.cur.missing.length === 0, "and a morning still in progress is not a missed day", JSON.stringify(m.cur.missing));
 
+    // Trends' Typical In and Out are the same figure by another road.
+    const novTimes = sch.typicalTimes(entries.filter(e => e.date >= "2026-11-01"));
+    ok(novTimes.inMin === m.cur.medStart && novTimes.outMin === m.cur.medFinish && novTimes.inMin === 466 && novTimes.outMin === 956,
+      "Trends' typical in and out are Recap's own, the open day and the half day's exit left out", JSON.stringify([novTimes, m.cur.medStart, m.cur.medFinish]));
     const page = monthPage(m, "Compared with your average for Aug – Oct");
     const areas = areasOf(page);
     ok(areas.length === 4, "four area cards on one page", areas.length);

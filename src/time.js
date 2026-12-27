@@ -119,9 +119,16 @@ function fmtDateNoYear(s){
   DTF_NOYEAR = DTF_NOYEAR || new Intl.DateTimeFormat(dateLocale(),{month:"short", day:"numeric"});
   return DTF_NOYEAR.format(dateFromStr(s));
 }
+// The middle of a list of minutes: what is typical, whatever one odd day did.
+function median(list){
+  if(!list.length) return null;
+  var s = list.slice().sort(function(a, b){ return a - b; });
+  var mid = s.length >> 1;
+  return Math.round(s.length % 2 ? s[mid] : (s[mid - 1] + s[mid]) / 2);
+}
 
 export {
   uid, pad2, timeToMinutes, formatTime12, minutesToHoursStr, minutesOnlyStr,
   signed, dateFromStr, dateToStr, todayStr, dayBefore,
-  fmtDate, fmtDateLong, fmtDateShort, fmtDateNoYear
+  fmtDate, fmtDateLong, fmtDateShort, fmtDateNoYear, median
 };

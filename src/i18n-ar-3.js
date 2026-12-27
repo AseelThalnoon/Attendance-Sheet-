@@ -58,6 +58,7 @@ register({
   "Announcement banner": "شريط الإعلان",
   "Announcement end date": "تاريخ انتهاء الإعلان",
   "Allow registrations": "السماح بالتسجيل",
+  "People edit their own times": "تعديل الموظفين لأوقاتهم",
   "Theme (retired)": "المظهر (لم يعد مستخدمًا)",
   "Organisation defaults": "إعدادات الفريق الافتراضية",
   "Settings saved": "حفظ الإعدادات",
@@ -112,6 +113,9 @@ register({
   "Open Anyway": "السماح على أي حال",
   "Sign-up is open.": "التسجيل متاح الآن.",
   "Sign-up is closed.": "التسجيل مغلق.",
+  "People can edit their own times.": "أصبح بإمكان الموظفين تعديل أوقاتهم.",
+  "Only admins can edit schedules now.": "أصبح تعديل الدوام للمسؤولين فقط.",
+  "Your admin has turned off schedule editing.": "أوقف المسؤول تعديل الدوام.",
 
   // ---- Company-wide days ----
   "Pick both a start and end date.": "اختر تاريخي البداية والنهاية.",
@@ -243,10 +247,6 @@ register({
   "{a} · {b} · {c}": "{a} · {b} · {c}",
 
   // ---- Trends, Shortfall, Team ----
-  "{n} months tracked": "{n|month} من المتابعة",
-  "{n} month tracked": "{n|month} من المتابعة",
-  "{n} weeks tracked": "{n|week} من المتابعة",
-  "{n} week tracked": "{n|week} من المتابعة",
   "{n} days assessed": "الأيام المحتسبة: {n}",
   "{n} day assessed": "الأيام المحتسبة: {n}",
   "{h} of {h2} target": "{h} من أصل {h2}",
@@ -278,8 +278,8 @@ register({
   "{k} {n} day": "{k} {n|day}",
   "Edit entry for {d}": "تعديل سجل {d}",
   "Edit for {d}": "تعديل {d}",
-  "Left {h} early": "انصراف مبكر بـ{h}",
-  "{h} late": "تأخير {h}",
+  "{h} before end": "قبل نهاية الدوام بـ{h}",
+  "{h} after start": "بعد بداية الدوام بـ{h}",
   "Use standard hours ({t} – {t2})": "استخدام الساعات المعتادة ({t} – {t2})",
   "{n} of {n2} logged, {n3} live": "{n} من {n2} مسجّلة، منها {n3} في وقتها",
   "{n} of {n2} logged": "{n} من {n2} مسجّلة",

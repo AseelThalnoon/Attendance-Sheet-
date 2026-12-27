@@ -542,6 +542,7 @@ import { rowToEntry, entryToRow } from "./src/entries.js";
 import { explainedError, friendlyError } from "./src/errors.js";
 import { makeSchedule } from "./src/schedule.js";
 import { makeRecap } from "./src/recap.js";
+import { comingUp, RAMADAN_NAME } from "./src/upcoming.js";
 import { getLang, isArabic, setLang, locale as appLocale, t, count, translateTree, retranslate, watch as watchTranslations,
   entries as labelDefaults, setOverrides as setLabelOverrides, getOverrides as getLabelOverrides } from "./src/i18n.js";
 // The Arabic, by area. Each registers its entries with src/i18n.js as it loads.
@@ -598,7 +599,7 @@ import { stepIn, positions, slideFrom, leave, flash, enter, pill, crossfade } fr
   // that cannot happen.
   const {
     isScheduled, targetMinPerDay, scheduleFor, workDaysLabel, scheduleSummary,
-    computeEntry, weekStartDow, weekStartDate, weekKey
+    computeEntry, clockMarks, typicalTimes, weekStartDow, weekStartDate
   } = makeSchedule(function(){ return settings; });
   // Recap's arithmetic, judged by the same schedule functions as every other
   // screen (and so through the same settings getter, swaps included).
@@ -1356,19 +1357,20 @@ import { stepIn, positions, slideFrom, leave, flash, enter, pill, crossfade } fr
   }
   function monthShortLabel(key){
     var p = key.split("-");
+    // One year on the chart, the selector above it already says which.
     // Arabic has no short month names and no '26 for a year: "نوفمبر '26"
-    // reads as the 26th of November. One year on the chart, the selector
-    // above it already says which; across all years, the year in full.
+    // reads as the 26th of November. Across all years, the year in full.
     if(isArabic()){
       return fmtWith(new Date(+p[0], +p[1]-1, 1), {month:"long"}) +
         (currentPeriod().year === "all" ? " " + p[0] : "");
     }
-    return fmtWith(new Date(+p[0], +p[1]-1, 1), {month:"short"}) + " '" + String(+p[0]).slice(-2);
+    return fmtWith(new Date(+p[0], +p[1]-1, 1), {month:"short"}) +
+      (currentPeriod().year === "all" ? " '" + String(+p[0]).slice(-2) : "");
   }
   // One Intl.DateTimeFormat per set of options, built on first use.
   // toLocaleDateString(APP_LOCALE, opts) builds a fresh formatter on every call
-  // (see src/time.js), and the weekly table alone asked for two per week of
-  // history on every redraw.
+  // (see src/time.js), and a long table asks for one or more per row on
+  // every redraw.
   var dtfCache = {};
   function fmtWith(date, opts){
     var key = JSON.stringify(opts);
@@ -1406,7 +1408,7 @@ import { stepIn, positions, slideFrom, leave, flash, enter, pill, crossfade } fr
   // Every theme colour is set by <html>'s data-palette and data-theme (see the
   // html[data-palette=...] blocks in index.html), so the values are cached
   // against those two and re-read when either changes. Each read is a
-  // getComputedStyle, and the weekly and monthly tables asked once per row,
+  // getComputedStyle, and the monthly and yearly tables asked once per row,
   // straight after appending the row before it: a full style recalculation
   // per row of history.
   var cssVarCache = {}, cssVarCacheKey = null;
@@ -1988,7 +1990,7 @@ import { stepIn, positions, slideFrom, leave, flash, enter, pill, crossfade } fr
     try{ await sub.unsubscribe(); }catch(e){}
   }
   // Async DOM refresh, called fire-and-forget from refreshSettingsPanel() the
-  // same way renderTodayTeam() is from renderAll() — checking subscription
+  // same way refreshSettingsPanel() is from renderAll() — checking subscription
   // state is inherently async and the rest of that panel's repaint is not.
   // Same shape of label send-push writes into push_deliveries, computed here
   // for the person's own device list. Order matters: every Chromium browser
@@ -3067,18 +3069,34 @@ import { stepIn, positions, slideFrom, leave, flash, enter, pill, crossfade } fr
         nameInput.value = (currentProfile && currentProfile.full_name) || "";
       }
     }
-    // Schedules are set by admins. Anyone else sees theirs read-only: the
-    // form is one fieldset, so this one switch disables every field in it,
-    // the Ramadan cards drawn later included, and the console class hides
-    // the controls that only change things (see .schedule-locked).
-    var locked = !isAdmin;
-    var form = document.getElementById("scheduleForm");
-    if(form) form.disabled = locked;
-    var lockNote = document.getElementById("scheduleLockNote");
-    if(lockNote) lockNote.hidden = !locked;
-    var consoleEl = document.getElementById("settingsConsole");
-    if(consoleEl) consoleEl.classList.toggle("schedule-locked", locked);
+    paintScheduleAccess();
     fillSettingsForm();
+  }
+
+  // Admins change all of a schedule. Anyone else may change their own Start,
+  // End and leave days while the admin's switch is on (allow_schedule_edit),
+  // and nothing otherwise. A database without the column yet reads as off:
+  // set_my_schedule() arrives with it.
+  function canEditOwnTimes(){
+    return !isAdmin && isOwnData && !!appSettingsRow && appSettingsRow.allow_schedule_edit === true;
+  }
+  // The form is a fieldset, so one `disabled` locks every field in it; the
+  // workdays and the Ramadan cards (drawn later included) sit in fieldsets of
+  // their own inside it. The console classes hide the controls that go with
+  // what is locked.
+  function paintScheduleAccess(){
+    var own = canEditOwnTimes(), locked = !isAdmin && !own;
+    var form = document.getElementById("scheduleForm");
+    if(!form) return;
+    form.disabled = locked;
+    form.querySelectorAll("[data-admin-only]").forEach(function(f){ f.disabled = !isAdmin; });
+    document.getElementById("scheduleLockNote").hidden = isAdmin;
+    document.getElementById("scheduleLockText").textContent = own
+      ? "You can change your Start, End and leave days. Your admin sets the rest."
+      : "Set by your admin. Ask them if something needs changing.";
+    var consoleEl = document.getElementById("settingsConsole");
+    consoleEl.classList.toggle("schedule-locked", locked);
+    consoleEl.classList.toggle("schedule-own-times", own);
   }
 
   // Collapsible sections. The open/closed state was conveyed by a rotated
@@ -3506,7 +3524,7 @@ import { stepIn, positions, slideFrom, leave, flash, enter, pill, crossfade } fr
     document.getElementById("scheduleSourceHint").textContent = onTeam
       ? (isAdmin ? "Change it here to give " + who + " a schedule of " + (isOwnData ? "your" : "their") + " own."
                  : "The same hours as the rest of the team.")
-      : (isAdmin ? "Different from the Team Schedule." : "Set just for you by your admin.");
+      : (isAdmin || canEditOwnTimes() ? "Different from the Team Schedule." : "Set just for you by your admin.");
     if(useBtn) useBtn.hidden = !(isAdmin && !onTeam);
   }
 
@@ -3578,7 +3596,8 @@ import { stepIn, positions, slideFrom, leave, flash, enter, pill, crossfade } fr
   }
   ["input", "change"].forEach(function(type){
     onId("csec-admin-defaults", type, function(ev){
-      if(ev.target) setDefaultsDirty(true);
+      // The editing switch above the form saves itself; it is not an edit to it.
+      if(ev.target && ev.target.id !== "setScheduleEdit") setDefaultsDirty(true);
     });
   });
   onId("discardDefaultsBtn", "click", function(){
@@ -3823,10 +3842,12 @@ import { stepIn, positions, slideFrom, leave, flash, enter, pill, crossfade } fr
     if(ev.target.closest(".first-run-add")) openNewEntryForm();
   });
   onId("saveSettingsBtn", "click", async function(){
-    // Schedules are set by admins (20261118090000_schedules_set_by_admins).
-    // The database refuses anyone else's write; this says so in words, and
-    // for them the form is read-only and this button hidden anyway.
-    if(!isAdmin){
+    // Admins save the whole schedule. Anyone else saves their own Start, End
+    // and leave days, through set_my_schedule(), while that is allowed. The
+    // database refuses the rest; this says so in words, and the button is
+    // hidden then anyway.
+    var ownTimes = canEditOwnTimes();
+    if(!isAdmin && !ownTimes){
       showToast("Only an admin can change a schedule.", "error");
       return;
     }
@@ -3895,12 +3916,26 @@ import { stepIn, positions, slideFrom, leave, flash, enter, pill, crossfade } fr
 
     btn.disabled = true; btn.textContent = "Saving…";
     try{
-      await sbSaveSettings(viewedUserId, updated);
+      if(ownTimes){
+        var res = await supabase.rpc("set_my_schedule",
+          {p_start: standardIn, p_end: standardOut, p_leave_days: leaveDays});
+        if(res.error) throw res.error;
+        // The row as saved: the rest of it may have moved since it was read.
+        updated = normalizeSettings(res.data);
+      } else {
+        await sbSaveSettings(viewedUserId, updated);
+      }
       settings = updated;
       renderAll();
       showToast("Settings saved.", "success");
     }catch(err){
       showToast("Couldn't save settings: " + friendlyError(err), "error");
+      // Switched off while this screen was open: read the switch again, which
+      // locks the form and puts the saved schedule back in it.
+      if(ownTimes && /turned off schedule editing/.test((err && err.message) || "")){
+        await loadAppSettings();
+        refreshSettingsPanel();
+      }
     }finally{
       btn.disabled = false; btn.textContent = "Save Settings";
     }
@@ -3912,7 +3947,7 @@ import { stepIn, positions, slideFrom, leave, flash, enter, pill, crossfade } fr
   function getLogYearFilter(){ return currentPeriod().year; }
   function getMonthlyYearFilter(){ return document.getElementById("monthlyYearSelect").value; }
 
-  // One period, year + month, shared by Log/Weekly, Trends > Monthly and
+  // One period, year + month, shared by the Log, Trends > Monthly and
   // Shortfall. Each used to keep its own pair, so looking at March in the Log
   // and switching to Shortfall landed back on this month. `sharedPeriod` is the
   // one source; the tabs' selects are views of it, redrawn by
@@ -4031,7 +4066,7 @@ import { stepIn, positions, slideFrom, leave, flash, enter, pill, crossfade } fr
     sharedPeriod = {year:year, month:month};
     syncPeriodSelects();
     renderLog();
-    renderCharts();   // Trends (Weekly/Monthly) and Shortfall, if open
+    renderCharts();   // Trends (Monthly/Yearly) and Shortfall, if open
   }
   function stepPeriod(dir){
     var target = stepTarget(dir, periodMonthKeys());
@@ -4078,7 +4113,7 @@ import { stepIn, positions, slideFrom, leave, flash, enter, pill, crossfade } fr
     return "all time";
   }
 
-  // Year + Month filter — used by the log table and the weekly view.
+  // Year + Month filter — used by the log table.
   // Month wins when set; otherwise Year narrows the range on its own.
   function filteredEntries(){
     var yf = getLogYearFilter();
@@ -4125,14 +4160,14 @@ import { stepIn, positions, slideFrom, leave, flash, enter, pill, crossfade } fr
 
   // The bar chart that lived here drew one categorical comparison — the
   // Year over Year card on Trends — and went with it. Trends draws
-  // trajectories (renderTrendChart below); the Day Types donut and the
-  // weekly sparklines each build their own SVG.
+  // trajectories (renderTrendChart below); the Day Types donut
+  // builds its own SVG.
 
   // A gently-smoothed line through a series of points: each segment is a cubic
   // Bezier whose control points sit at the segment's horizontal midpoint, at
   // the same height as their own endpoint. That keeps the curve monotonic
   // between points (no vertical overshoot) without the complexity of a real
-  // spline — plenty smooth for a handful of weekly/monthly values.
+  // spline — plenty smooth for a handful of monthly/yearly values.
   function smoothPathD(pts){
     if(!pts.length) return "";
     var d = "M" + pts[0].x.toFixed(1) + "," + pts[0].y.toFixed(1);
@@ -4190,10 +4225,10 @@ import { stepIn, positions, slideFrom, leave, flash, enter, pill, crossfade } fr
     // This used to be hard-anchored at zero: yOf() mapped 0 to the baseline
     // and 1.15x the largest value to the top. That is right for a series that
     // starts near zero — the Shortfall chart runs 1h to 4h and genuinely
-    // wants zero in frame — and useless for one that does not. The weekly
+    // wants zero in frame — and useless for one that does not. The average
     // hours chart sits at 8h against an 8h target, so every point landed at
     // 87% of the height with the whole bottom of the card an empty gradient,
-    // and the week-to-week differences that are the entire point of a trend
+    // and the period-to-period differences that are the entire point of a trend
     // (8h 1m vs 8h) were a 0.2% wobble: a dead flat line, with the target
     // line hidden underneath it.
     //
@@ -4233,7 +4268,7 @@ import { stepIn, positions, slideFrom, leave, flash, enter, pill, crossfade } fr
     // bottom of the plot is zero. On a windowed domain the fill would shade
     // from the line down to 7h 33m and invite exactly the wrong reading, so
     // the windowed case is a plain line and the zero-based case keeps its
-    // area. This is why the Shortfall chart still has one and the weekly
+    // area. This is why the Shortfall chart still has one and the average
     // hours chart no longer does.
     var zeroBased = domLo === 0;
 
@@ -4262,6 +4297,17 @@ import { stepIn, positions, slideFrom, leave, flash, enter, pill, crossfade } fr
         cAccent = opts.accent || cssVar("--ink-600");
 
     function valueText(mins){ return (opts.formatter || minutesToHoursStr)(mins); }
+
+    // A figure on every point only where each has room for one. Twelve months
+    // on a phone printed them at 7px, over each other; there it is the latest
+    // alone, at a size that reads, and a tap on any point says its own.
+    var lastDrawn = -1, widestValue = 0;
+    data.forEach(function(d, i){
+      if(d.hasEntry === false) return;
+      lastDrawn = i; widestValue = Math.max(widestValue, valueText(d.value || 0).length);
+    });
+    var labelAll = widestValue * 9.5 * 0.55 <= slot;
+    if(!labelAll) valueFont = 10.5;
 
     var chartName = opts.name || "Trend chart";
     var described = data.map(function(d){ return d.label + " " + (d.hasEntry === false ? "no data" : valueText(d.value || 0)); }).join(", ");
@@ -4361,7 +4407,7 @@ import { stepIn, positions, slideFrom, leave, flash, enter, pill, crossfade } fr
                '<title>'+escapeHtml(d.label)+': '+valueText(val)+'</title></circle>';
         var above = cy - 8 >= padTop;
         var ty2 = above ? cy - 8 : cy + valueFont + 8;
-        svg += '<text x="'+cx.toFixed(1)+'" y="'+ty2.toFixed(1)+'" text-anchor="'+edgeAnchor+'" class="bar-value" '+
+        if(labelAll || i === lastDrawn) svg += '<text x="'+cx.toFixed(1)+'" y="'+ty2.toFixed(1)+'" text-anchor="'+edgeAnchor+'" class="bar-value" '+
                'style="font-size:'+valueFont+'px;'+delayStyle+'">'+valueText(val)+'</text>';
         // A generous invisible hit target, not the 4px dot itself — the dot
         // is sized to look right on the line, not to be pointed at, and is
@@ -4430,43 +4476,6 @@ import { stepIn, positions, slideFrom, leave, flash, enter, pill, crossfade } fr
         activeHitIdx === i ? hideCallout() : showCallout(i);
       });
     });
-  }
-
-  // A tiny inline sparkline for one week's seven days — small bars rather
-  // than a line, since a handful of discrete days reads better as bars at
-  // this size than as a wobble too thin to follow. Deliberately minimal: no
-  // axis, no value labels, just shape and status color, with the real
-  // numbers carried in the accessible name for anyone who can't see it.
-  function renderSparkline(container, days, opts){
-    if(!container) return;
-    opts = opts || {};
-    var w = opts.width || 76, h = opts.height || 28;
-    if(!days.length){ container.innerHTML = ""; return; }
-
-    var padX = 2, padTop = 2, padBottom = 2;
-    var slot = (w - padX*2) / days.length;
-    var barW = Math.max(3, Math.min(12, slot * 0.6));
-    var maxVal = Math.max.apply(null, days.map(function(d){ return d.value || 0; }).concat([1]));
-    var scale = (h - padTop - padBottom) / (maxVal * 1.1);
-
-    var cPos = cssVar("--positive"), cUnder = cssVar("--negative"), cLine = cssVar("--line");
-    var titleId = "spk" + Math.random().toString(36).slice(2,8);
-    var described = days.map(function(d){ return d.label + " " + (d.hasEntry ? minutesToHoursStr(d.value||0) : "no entry"); }).join(", ");
-
-    var svg = '<svg class="chart-wrap sparkline" viewBox="0 0 '+w+' '+h+'" width="'+w+'" height="'+h+'" ' +
-      'role="img" aria-labelledby="'+titleId+'"><title id="'+titleId+'">'+escapeHtml(opts.name || "Days worked")+'</title>' +
-      '<desc>'+escapeHtml(described)+'</desc>';
-    days.forEach(function(d, i){
-      var cx = padX + slot*i + slot/2;
-      var val = d.value || 0;
-      var barH = d.hasEntry ? Math.max(val*scale, val > 0 ? 1.5 : 1) : 1;
-      var y = h - padBottom - barH;
-      var color = !d.hasEntry ? cLine : (d.met ? cPos : cUnder);
-      svg += '<rect x="'+(cx-barW/2).toFixed(1)+'" y="'+y.toFixed(1)+'" width="'+barW.toFixed(1)+'" height="'+barH.toFixed(1)+'" fill="'+color+'" rx="1" class="spark-rect">'+
-             '<title>'+escapeHtml(d.label)+': '+(d.hasEntry ? minutesToHoursStr(val) : "no entry")+'</title></rect>';
-    });
-    svg += '</svg>';
-    container.innerHTML = svg;
   }
 
   // ---------- Stats ----------
@@ -5235,16 +5244,16 @@ import { stepIn, positions, slideFrom, leave, flash, enter, pill, crossfade } fr
 
     rows.forEach(function(e){
       var c = computeEntry(e);
-      // Flag a late arrival or early departure on a day short of its hours
-      // (computeEntry marks nothing on a day that made them).
+      // Red: in after the schedule's Start, out before its End (clockMarks).
+      var marks = clockMarks(e);
       var inCell = e.clockIn
-        ? (c.lateMin > 0
-            ? "<span class='late-cell' title='"+minutesToHoursStr(c.lateMin)+" late'>"+formatTime12(e.clockIn)+"</span>"
+        ? (marks.afterStart > 0
+            ? "<span class='late-cell' title='"+minutesToHoursStr(marks.afterStart)+" after start'>"+formatTime12(e.clockIn)+"</span>"
             : formatTime12(e.clockIn))
         : "—";
       var outCell = e.clockOut
-        ? (c.earlyMin > 0
-            ? "<span class='late-cell' title='Left "+minutesToHoursStr(c.earlyMin)+" early'>"+formatTime12(e.clockOut)+"</span>"
+        ? (marks.beforeEnd > 0
+            ? "<span class='late-cell' title='"+minutesToHoursStr(marks.beforeEnd)+" before end'>"+formatTime12(e.clockOut)+"</span>"
             : formatTime12(e.clockOut))
         : "—";
       var tr = document.createElement("tr");
@@ -5323,12 +5332,7 @@ import { stepIn, positions, slideFrom, leave, flash, enter, pill, crossfade } fr
     }
   }
 
-  // ---------- Weekly ----------
-  // One overview trend chart (avg hours/day, by week) plus a dense table —
-  // the same two-piece shape Monthly also uses. Used to be a
-  // full-height bar chart repeated once per week, which meant a handful of
-  // bars and a lot of empty chart padding, over and over, down the page.
-  // Each week keeps its own day-by-day shape as an inline sparkline instead.
+  // ---------- Chart legends ----------
   // The chart legends are static markup, so they advertised every series the
   // chart CAN draw rather than the ones it just did: a month where nobody fell
   // short still printed "Below target" with a crimson swatch, and Shortfall's
@@ -5390,90 +5394,82 @@ import { stepIn, positions, slideFrom, leave, flash, enter, pill, crossfade } fr
     });
   }
 
-  function renderWeekly(){
-    var groups = groupBy(filteredEntries(), weekKey);
-    // Only weeks with at least one Regular-type day are shown — a week that's
-    // entirely WFH/leave/trip/etc. has nothing feeding the average, so a row
-    // full of "0h" figures would just be confusing rather than informative.
-    var keys = Object.keys(groups).sort()
-      .filter(function(k){ return summarize(groups[k]).loggedDays > 0; });
+  // ---------- Yearly ----------
+  // One point and one row per year on the record, the same shape and the same
+  // figures as Monthly, so a year reads against the others at a glance.
+  //
+  // "Include Ramadan" (owner, 2026-12-27) leaves Ramadan's shorter days in or
+  // out of every figure here. The schedule's Ramadan dates, which an admin
+  // sets, are the only thing that says which days those are; a year without
+  // any is named under the box rather than guessed at.
+  var YEARLY_RAMADAN_KEY = "attendance-yearly-ramadan";
+  function ramadanPeriods(){
+    return (settings.periods || []).filter(function(p){ return p.start && p.end && RAMADAN_NAME.test(p.name || ""); });
+  }
+  document.getElementById("yearlyRamadan").checked = safeGet(YEARLY_RAMADAN_KEY) !== "off";
+  onId("yearlyRamadan", "change", function(){
+    safeSet(YEARLY_RAMADAN_KEY, this.checked ? "on" : "off");
+    renderYearly();
+  });
 
-    var empty = document.getElementById("weeklyEmpty");
-    empty.textContent = (getMonthFilter() === "all" && getLogYearFilter() === "all")
-      ? "No entries yet." : "No regular workdays logged for this period.";
-    empty.style.display = keys.length ? "none" : "block";
+  // When this person usually comes and goes, over whatever the view shows:
+  // once above the chart, and for each month or year in the table.
+  function clockAt(min){ return min === null ? "—" : formatTime12(pad2(Math.floor(min / 60)) + ":" + pad2(min % 60)); }
+  function renderTypicalTimes(id, list){
+    var el = document.getElementById(id), usual = typicalTimes(list);
+    el.hidden = usual.inMin === null;
+    el.innerHTML = [["Typical In", usual.inMin], ["Typical Out", usual.outMin]].map(function(x){
+      return '<span><span>'+x[0]+'</span> <b>'+clockAt(x[1])+'</b></span>';
+    }).join("");
+  }
+  function typicalCell(list){
+    var usual = typicalTimes(list);
+    return "<td class='num c-meta c-bare' data-label='Typical In – Out'><span class=\"cell-label\">Typical In – Out</span>"+
+      (usual.inMin === null ? "—" : clockAt(usual.inMin) + " – " + clockAt(usual.outMin))+"</td>";
+  }
 
-    var weeks = keys.map(function(k){
-      var s = summarize(groups[k]);
-      var ws = dateFromStr(k), we = new Date(ws); we.setDate(we.getDate()+6);
-      var byDate = {};
-      groups[k].forEach(function(e){ byDate[e.date] = computeEntry(e); });
+  function renderYearly(){
+    var list = entries;
+    var hint = document.getElementById("yearlyRamadanHint");
+    hint.hidden = true;
+    if(!document.getElementById("yearlyRamadan").checked){
+      var ramadans = ramadanPeriods();
+      list = entries.filter(function(e){
+        return !ramadans.some(function(p){ return e.date >= p.start && e.date <= p.end; });
+      });
+      var unset = Object.keys(groupBy(entries, yearKey)).sort().filter(function(y){
+        return !ramadans.some(function(p){ return yearKey(p.start) <= y && yearKey(p.end) >= y; });
+      });
+      hint.hidden = !unset.length;
+      hint.textContent = "No Ramadan dates in the schedule for " + unset.join(", ") + ".";
+    }
+    renderTypicalTimes("yearlyTimes", list);
+    var groups = groupBy(list, yearKey);
+    var stats = Object.keys(groups).sort()
+      .map(function(k){ var s = summarize(groups[k]); s.key = k; return s; })
+      .filter(function(s){ return s.loggedDays > 0; });
 
-      // Working days only. An off-day still appears if it was worked, so
-      // overtime on a weekend never silently disappears from the sparkline.
-      var days = [];
-      for(var i=0;i<7;i++){
-        var d = new Date(ws); d.setDate(d.getDate()+i);
-        var dStr = dateToStr(d);
-        var c = byDate[dStr];
-        var isWorkDay = settings.workDays.indexOf(d.getDay()) !== -1;
-        if(!isWorkDay && !(c && c.workedMin)) continue;
-        var val = c ? (c.workedMin || 0) : 0;
-        // Reuse the entry's own computed target when there is one — it already
-        // accounts for the seasonal period and half-day rules in force on that
-        // exact date, which a flat per-day constant can't. Only fall back to
-        // resolving the schedule directly for a scheduled day with no entry.
-        var dayTarget = c ? c.targetMin : (isWorkDay ? scheduleFor(dStr).targetMin : 0);
-        days.push({
-          label: DAY_NAMES[d.getDay()],
-          value: val, hasEntry: !!c,
-          met: dayTarget ? val >= dayTarget : true
-        });
-      }
+    var emptyEl = document.getElementById("yearlyEmpty");
+    emptyEl.textContent = entries.length ? "No regular workdays logged yet." : "No entries yet.";
+    emptyEl.style.display = stats.length ? "none" : "block";
 
+    renderTrendChart(document.getElementById("yearlyChart"), stats.map(function(y){
       return {
-        key: k, s: s, days: days,
-        range: fmtWith(ws, {month:"short", day:"numeric"}) + " – " +
-               fmtWith(we, {month:"short", day:"numeric", year:"numeric"})
+        label:y.key, value:y.avgMin, hasEntry:y.loggedDays > 0,
+        targetMin: y.dayWeight ? (y.targetSum / y.dayWeight) : null
       };
-    });
+    }), {name:"Average hours per day, by year"});
 
-    document.getElementById("weeklyChartMeta").textContent =
-      weeks.length ? weeks.length + " week" + (weeks.length===1?"":"s") + " tracked" : "";
-
-    renderTrendChart(document.getElementById("weeklyChart"), weeks.map(function(wk){
-      // Each week's own average target, not a flat constant — a week that
-      // mixes 5h seasonal days with regular 8h ones would otherwise be judged
-      // "under" or "over" against the wrong number.
-      return {
-        label:"Wk of "+wk.range.split(" – ")[0], value:wk.s.avgMin, hasEntry:wk.s.loggedDays > 0,
-        targetMin: wk.s.dayWeight ? (wk.s.targetSum / wk.s.dayWeight) : null
-      };
-    }), {name:"Average hours per day, by week"});
-
-    var body = document.getElementById("weeklyBody");
+    var body = document.getElementById("yearlyBody");
     body.innerHTML = "";
-    weeks.slice().reverse().forEach(function(wk){
-      var s = wk.s;
+    stats.slice().reverse().forEach(function(y){
       var tr = document.createElement("tr");
       tr.innerHTML =
-        // The phone drops "Week of" and the year: the row above it says the
-        // year, and every row in the table is a week.
-        "<td class='c-primary' data-label='Week'><span class=\"cell-label\">Week</span>"+
-          "<span class='cell-date-full'>Week of "+wk.range+"</span>"+
-          "<span class='cell-date-compact'>"+wk.range.replace(/,\s*\d{4}\s*$/, "")+"</span></td>"+
-        "<td class='num c-meta' data-label='Days'><span class=\"cell-label\">Days</span>"+fmtDayCount(s.dayWeight)+
-          (s.incompleteDays ? " <span class='muted-inline'>("+s.incompleteDays+" incomplete)</span>" : "")+"</td>"+
-        "<td class='num c-figure' data-label='Total'><span class=\"cell-label\">Total</span>"+minutesToHoursStr(s.workedSum)+"</td>"+
-        "<td class='num c-meta' data-label='Avg / Day'><span class=\"cell-label\">Avg / Day</span>"+(s.loggedDays?minutesToHoursStr(s.avgMin):"—")+"</td>"+
-        "<td class='num c-status' data-label='Diff' style='color:"+(s.diffSum>0?cssVar("--positive"):s.diffSum<0?cssVar("--negative"):"inherit")+"'><span class=\"cell-label\">Diff</span>"+signed(s.diffSum)+"</td>"+
-        // The per-day sparkline is the one cell that will not compress: three
-        // labelled figures and a chart do not share 331px. The chart directly
-        // above this table is the same shape of information at a size you can
-        // actually read, so this is the phone's redundancy, not its loss.
-        "<td class='c-off' data-label='Days worked'><span class=\"cell-label\">Days worked</span><span class='spark-holder'></span></td>";
+        "<td class='c-primary' data-label='Year'><span class=\"cell-label\">Year</span>"+y.key+"</td>"+
+        "<td class='num c-figure' data-label='Avg / Day'><span class=\"cell-label\">Avg / Day</span>"+(y.loggedDays?minutesToHoursStr(y.avgMin):"—")+"</td>"+
+        typicalCell(groups[y.key])+
+        "<td class='num c-status' data-label='Overtime' style='color:"+(y.diffSum>0?cssVar("--positive"):y.diffSum<0?cssVar("--negative"):"inherit")+"'><span class=\"cell-label\">Overtime</span>"+signed(y.diffSum)+"</td>";
       body.appendChild(tr);
-      renderSparkline(tr.querySelector(".spark-holder"), wk.days, {name:"Hours worked each day, week of "+wk.range});
     });
   }
 
@@ -5495,14 +5491,14 @@ import { stepIn, positions, slideFrom, leave, flash, enter, pill, crossfade } fr
     var yf = getMonthlyYearFilter();
     var scope = yf === "all" ? entries : entries.filter(function(e){ return yearKey(e.date) === yf; });
     var stats = monthStats(scope);
+    var months = groupBy(scope, monthKey);
+    renderTypicalTimes("monthlyTimes", scope);
 
     var monthlyEmptyEl = document.getElementById("monthlyEmpty");
     monthlyEmptyEl.textContent = scope.length
       ? "No regular workdays logged for this period."
       : "No entries yet.";
     monthlyEmptyEl.style.display = stats.length ? "none" : "block";
-    document.getElementById("monthlyChartMeta").textContent =
-      stats.length ? stats.length + " month" + (stats.length===1?"":"s") + " tracked" : "";
 
     renderTrendChart(document.getElementById("monthlyChart"), stats.map(function(m){
       return {
@@ -5517,25 +5513,12 @@ import { stepIn, positions, slideFrom, leave, flash, enter, pill, crossfade } fr
       var tr = document.createElement("tr");
       tr.innerHTML =
         "<td class='c-primary' data-label='Month'><span class=\"cell-label\">Month</span>"+m.label+"</td>"+
-        "<td class='num c-meta' data-label='Days'><span class=\"cell-label\">Days</span>"+fmtDayCount(m.dayWeight)+"</td>"+
-        "<td class='num c-figure' data-label='Total'><span class=\"cell-label\">Total</span>"+minutesToHoursStr(m.workedSum)+"</td>"+
-        "<td class='num c-meta' data-label='Avg / Day'><span class=\"cell-label\">Avg / Day</span>"+(m.loggedDays?minutesToHoursStr(m.avgMin):"—")+"</td>"+
-        // Same two figures as the weekly table beside it, in the same two
-        // slots. Target drops out because Diff is that comparison already
-        // made — a month reading "163h 12m / +3h 12m" has said "of 160h".
-        "<td class='num c-off' data-label='Target'><span class=\"cell-label\">Target</span>"+minutesToHoursStr(m.targetSum)+"</td>"+
-        "<td class='num c-status' data-label='Diff' style='color:"+(m.diffSum>0?cssVar("--positive"):m.diffSum<0?cssVar("--negative"):"inherit")+"'><span class=\"cell-label\">Diff</span>"+signed(m.diffSum)+"</td>";
+        "<td class='num c-figure' data-label='Avg / Day'><span class=\"cell-label\">Avg / Day</span>"+(m.loggedDays?minutesToHoursStr(m.avgMin):"—")+"</td>"+
+        typicalCell(months[m.key])+
+        "<td class='num c-status' data-label='Overtime' style='color:"+(m.diffSum>0?cssVar("--positive"):m.diffSum<0?cssVar("--negative"):"inherit")+"'><span class=\"cell-label\">Overtime</span>"+signed(m.diffSum)+"</td>";
       body.appendChild(tr);
     });
   }
-
-  // Short names for the day types that have no clock times, for the places a
-  // full label does not fit (the Team roster's day cells). This lived with the
-  // Calendar, whose 41px cells it was written for, and stayed when Recap
-  // replaced it.
-  var CAL_TYPE_SHORT = { leave:"Leave", sick:"Sick", holiday:"Holiday", other:"Excused",
-                         wfh:"Remote", trip:"Trip", training:"Training" };
-  function calTypeShort(t){ return CAL_TYPE_SHORT[t] || typeLabel(t); }
 
   // ---------- Recap ----------
   // The tab that replaced the Calendar (2026-11-22). src/recap.js works out
@@ -5911,7 +5894,6 @@ import { stepIn, positions, slideFrom, leave, flash, enter, pill, crossfade } fr
           "<span class='cell-date-compact'>"+fmtDateNoYear(e.date)+"</span></td>"+
         "<td class='c-off' data-label='Day'><span class=\"cell-label\">Day</span>"+DAY_NAMES[dateFromStr(e.date).getDay()]+"</td>"+
         "<td class='num c-meta' data-label='Worked'><span class=\"cell-label\">Worked</span>"+minutesToHoursStr(c.workedMin)+"</td>"+
-        "<td class='num c-meta' data-label='Target'><span class=\"cell-label\">Target</span>"+minutesToHoursStr(c.targetMin)+"</td>"+
         "<td class='num c-figure' data-label='Short By'><span class=\"cell-label\">Short By</span><span class='late-cell'>"+minutesToHoursStr(shortMin)+"</span></td>"+
         // An unlogged day has no row to carry a note, so the note cell says
         // that; otherwise the line reads as a logged day with a blank figure.
@@ -5957,10 +5939,6 @@ import { stepIn, positions, slideFrom, leave, flash, enter, pill, crossfade } fr
     if(tabIsOpen("trends")) renderSubtab(activeSubtab());
     if(tabIsOpen("punctuality")) renderPunctuality();
   }
-  // The Log's filters also drive the weekly view, which lives on Trends.
-  function renderWeeklyIfOpen(){
-    if(tabIsOpen("trends") && activeSubtab() === "weekly") renderWeekly();
-  }
 
   function renderAll(){
     populateFilters();
@@ -5972,10 +5950,7 @@ import { stepIn, positions, slideFrom, leave, flash, enter, pill, crossfade } fr
     renderCharts();
     renderPersonCard();
     renderWorkingFormat();
-    // Fire-and-forget: it is one row-per-person query for today only, and a
-    // failure inside it must not stop the rest of the repaint. Non-admins
-    // return immediately without touching the network.
-    renderTodayTeam().catch(function(){});
+    renderComingUp();
     // Unconditional, like renderPersonCard()/renderWorkingFormat() above —
     // cheap field writes, not a network call — so the Settings tab stays
     // correct even when it's the one already on screen and the viewed
@@ -6861,9 +6836,9 @@ import { stepIn, positions, slideFrom, leave, flash, enter, pill, crossfade } fr
   // Where a punch was made from, taken as it is pressed and answerable again
   // later. "Later" is the point: the page does not hold still under the flood.
   // The save repaints the Overview, a finished day hides the panel's button
-  // altogether, and the "In today" card redraws a moment after that when the
-  // presence call lands -- 41px shorter on a phone, measured, which moved the
-  // button 30px while the flood was up and left it draining into empty card.
+  // altogether, and a card above it can come back a different height -- 41px
+  // shorter on a phone, measured, which moved the button 30px while the flood
+  // was up and left it draining into empty card.
   // So the origin is kept as the control itself, plus the same spot in the
   // panel or bar that holds it for when the control is gone.
   function punchOrigin(el){
@@ -7748,10 +7723,9 @@ import { stepIn, positions, slideFrom, leave, flash, enter, pill, crossfade } fr
   function applyFilterBarVisibility(tab, subtab){
     var bare = firstRunActive() && (tab === "trends" || tab === "punctuality");
     document.getElementById("monthFilterWrap").style.display =
-      (!bare && (tab === "log" || (tab === "trends" && subtab === "weekly"))) ? "flex" : "none";
+      (!bare && tab === "log") ? "flex" : "none";
     document.getElementById("searchFilterWrap").style.display = (tab === "log") ? "flex" : "none";
-    // Weekly shares the Log's period bar; selecting days only means anything
-    // on the Log's own rows.
+    // Selecting days only means anything on the Log's own rows.
     document.getElementById("selectModeToggle").hidden = (tab !== "log");
     if(tab !== "log"){
       document.getElementById("advancedFiltersPanel").style.display = "none";
@@ -7766,11 +7740,11 @@ import { stepIn, positions, slideFrom, leave, flash, enter, pill, crossfade } fr
   }
 
   function renderSubtab(subtab){
-    if(subtab === "weekly") renderWeekly();
+    if(subtab === "yearly") renderYearly();
     if(subtab === "monthly") renderMonthly();
   }
 
-  // Weekly and Monthly are two panels inside the Trends tab. Shortfall is the
+  // Monthly and Yearly are two panels inside the Trends tab. Shortfall is the
   // third button on the same switch but opens its own tab panel
   // (#tab-punctuality), which is what it was before it moved in here -- so
   // everything that already knew how to draw, filter and deep-link Shortfall
@@ -8002,7 +7976,7 @@ import { stepIn, positions, slideFrom, leave, flash, enter, pill, crossfade } fr
         renderStats();
         renderPersonCard();
         renderWorkingFormat(true);
-        renderTodayTeam().catch(function(){});
+        renderComingUp();
       }
       if(tab === "trends") renderSubtab(activeSubtab());
       if(tab === "recap"){ renderRecap(true); markRecapSeen(); }
@@ -9552,7 +9526,7 @@ import { stepIn, positions, slideFrom, leave, flash, enter, pill, crossfade } fr
       if(btn && btn.disabled) return true;
       // A pull that starts in something with its own scroll or its own drag
       // belongs to that thing.
-      return !!(target && target.closest && target.closest("input, textarea, select, [contenteditable], .format-legend, .today-team-list, .tabs-wrap"));
+      return !!(target && target.closest && target.closest("input, textarea, select, [contenteditable], .format-legend, .coming-up-list, .tabs-wrap"));
     }
     function render(){
       ind.style.setProperty("--pull", dist + "px");
@@ -9922,7 +9896,7 @@ import { stepIn, positions, slideFrom, leave, flash, enter, pill, crossfade } fr
           'text-anchor="middle" dominant-baseline="middle">DAYS</text>'+
       '</svg>';
 
-    // Every other chart in the app (bar, trend line, sparkline) draws its
+    // Every other chart in the app (bar, trend line) draws its
     // data in on render; this ring popped in fully formed because its
     // dasharray/dashoffset already encode real data rather than a 0-1 draw
     // fraction like .trend-line's pathLength trick, so it can't be a plain
@@ -9980,128 +9954,47 @@ import { stepIn, positions, slideFrom, leave, flash, enter, pill, crossfade } fr
   var formatLegendEl = document.getElementById("formatLegend");
   if(formatLegendEl) formatLegendEl.addEventListener("scroll", updateFormatLegendScrollHint);
 
-  // ---------- Today's team ----------
-  // "Who is in today", for everyone, not just admins — entries/profiles both
-  // gate SELECT to own_or_admin, so a non-admin's own version of the admin
-  // query below would silently return just themself; list_today_presence()
-  // is a narrow SECURITY DEFINER function (migration
-  // 20260906090258_list_today_presence_for_all_users.sql) that hands back
-  // exactly what this panel needs — name, avatar, today's clock_in/clock_out/
-  // type — for today only, without widening what entries/profiles themselves
-  // allow a non-admin to read.
-  //
-  // Admins use it too (2026-11-19). They had a direct-table path of their
-  // own -- today's entries, everyone's schedules, the people list -- which
-  // could only be asked once the profile said "admin", so every admin open
-  // threw away the RPC answer the sign-in had already fetched and spent
-  // another round trip to Singapore building the same list. The result is
-  // the same: this list shows only people who clocked in ("in" and "done"),
-  // which the RPC returns exactly, and neither status needs a schedule.
-  // Deliberately its own one-day query rather than reusing the Team tab's
-  // cache: that cache is built by renderTeam(), which pulls a whole month for
-  // every user, and this panel is on the default screen.
-  //
-  // presenceInFlight: the request a redraw last sent, while it is in the air.
-  // The open from the device copy draws -- and asks -- before the sign-in's
-  // prefetch exists, and the prefetch used to ask again: two identical
-  // requests in the first round of every returning open. The prefetch takes
-  // this one instead (handleSignedIn). A later redraw still asks afresh, so a
-  // punch is never answered with a list from before it.
-  var presenceInFlight = null;
-  function sendPresenceRequest(day){
-    var promise = Promise.resolve(supabase.rpc("list_today_presence", {p_date: day}));
-    var mine = {day: day, promise: promise};
-    presenceInFlight = mine;
-    var done = function(){ if(presenceInFlight === mine) presenceInFlight = null; };
-    promise.then(done, done);
-    return promise;
+  // ---------- Coming up ----------
+  // The Overview's third card (2026-12-27; it was "In today"): the next days
+  // off, leave and trips on the record, and Ramadan, for whoever's record is
+  // on screen. src/upcoming.js works out the list; nothing is fetched, and
+  // nobody else's day is in it.
+  function comingUpWhen(n){
+    if(n < 0) return "Now";
+    if(n === 0) return "Today";
+    if(n === 1) return "Tomorrow";
+    // Past two months the exact count says less than the month does.
+    if(n < 60) return "in " + n + " days";
+    return "in " + Math.round(n / 30.4) + " months";
   }
-  async function renderTodayTeam(){
-    var card = document.getElementById("todayTeamCard");
-    var panel = document.getElementById("tab-overview");
-    if(!card) return;
-    card.hidden = false;
-    if(panel) panel.classList.remove("solo");
-
-    var list = document.getElementById("todayTeamList");
-    var countEl = document.getElementById("todayTeamCount");
-    var today = todayStr();
-    var rows;
-    // The request handleSignedIn() already sent, if it was for this day; any
-    // later redraw (a punch, a save) asks afresh.
-    var pre = signInPrefetch && signInPrefetch.presenceDay === today
-      ? takePrefetch("presence", currentUser.id) : null;
-    try{
-      var rpcRes = await (pre || sendPresenceRequest(today));
-      if(rpcRes.error) throw rpcRes.error;
-      // scheduledFor()/the "off" branch of teamStatus() never applies here
-      // (see below), so there's no need for that person's own working-hours
-      // settings — the RPC doesn't expose them, and this doesn't ask for them.
-      rows = (rpcRes.data || []).map(function(row){
-        var p = {id: row.user_id, full_name: row.full_name, email: row.email,
-          avatar_updated_at: row.avatar_updated_at};
-        var entry = rowToEntry({user_id: row.user_id, date: today,
-          clock_in: row.clock_in, clock_out: row.clock_out, type: row.type});
-        return {p: p, st: teamStatus([entry], normalizeSettings({})), clockIn: entry.clockIn,
-          clockOut: entry.clockOut};
-      });
-    }catch(err){
-      // Names the problem and the way back, in the same shape as the empty
-      // state, so a failure does not read as "nobody is in today".
-      list.innerHTML = '<div class="tt-empty">'+
-        '<p class="tt-empty-head">Couldn\'t load today</p>'+
-        '<p class="tt-empty-sub">'+escapeHtml(friendlyError(err))+
-          ' Reload the page to try again.</p>'+
-        '</div>';
-      if(countEl) countEl.textContent = "";
+  function renderComingUp(){
+    var list = document.getElementById("comingUpList");
+    if(!list) return;
+    // A record that didn't load would list the fixed days and silently leave
+    // out the leave somebody has booked.
+    if(dataLoadFailed()){
+      list.innerHTML = '<li class="cu-empty">Your dates didn’t load.</li>';
       return;
     }
-
-    // Only people who actually punched in today — not the whole roster with
-    // its day-offs and not-yet-arriveds cluttering the list. In the order they
-    // arrived: earliest clock-in first, whether they are still in or have
-    // already left; the pill and check beside each name say which.
-    // ("excused" is deliberately left out here too, same as it always was.)
-    rows = rows.filter(function(r){ return r.st.cls === "in" || r.st.cls === "done"; });
-    rows.sort(function(a,b){
-      var ta = timeToMinutes(a.clockIn), tb = timeToMinutes(b.clockIn);
-      var d = (ta === null ? 1e9 : ta) - (tb === null ? 1e9 : tb);
-      return d || (a.p.full_name || a.p.email).localeCompare(b.p.full_name || b.p.email);
-    });
-
-    if(!rows.length){
-      list.innerHTML = '<div class="tt-empty">'+
-        '<p class="tt-empty-head">Nobody has clocked in yet</p>'+
-        '<p class="tt-empty-sub">Names appear here as people start their day.</p>'+
-        '</div>';
-      if(countEl) countEl.textContent = "";
-      return;
-    }
-    if(countEl){
-      var inNow = rows.filter(function(r){ return r.st.cls === "in"; }).length;
-      var doneN = rows.length - inNow;
-      countEl.textContent = [inNow ? inNow + " in now" : "", doneN ? doneN + " done" : ""]
-        .filter(Boolean).join(" · ");
-    }
-    list.innerHTML = rows.map(function(r){
-      var name = r.p.full_name || r.p.email;
-      // Filled for a settled day, lime while a shift is running, an open ring
-      // for anything still outstanding.
-      var checkCls = r.st.cls === "in" ? " is-in"
-                   : (r.st.cls === "done" || r.st.cls === "excused" || r.st.cls === "off") ? " is-done" : "";
-      // A word, not a pill: "In" or "Done", green while the shift runs. The
-      // word carries the state, so it is not on colour alone.
-      var when = r.st.cls === "in" ? "In" : "Done";
-      return '<div class="tt-row">'+
-        avatarSlotHtml(r.p)+
-        '<span class="tt-name" dir="auto">'+escapeHtml(name)+'</span>'+
-        '<span class="tt-when'+(r.st.cls === "in" ? " is-in" : "")+'">'+escapeHtml(when)+'</span>'+
-        '<span class="tt-check'+checkCls+'" aria-hidden="true">'+
-          '<svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="3.2" stroke-linecap="round" stroke-linejoin="round"><path d="M5 12.5l4.5 4.5L19 7.5"/></svg>'+
-        '</span>'+
-      '</div>';
+    list.innerHTML = comingUp(entries, settings, todayStr(), 6).map(function(i){
+      var d = dateFromStr(i.from);
+      var title = i.name ? '<span class="cu-title" dir="auto">'+escapeHtml(i.name)+'</span>'
+        : '<span class="cu-title">'+escapeHtml(i.title || typeLabel(i.type))+'</span>';
+      // Each part in its own element, so each is translated on its own.
+      var bits = [i.from === i.to ? d.toLocaleDateString(APP_LOCALE, {weekday:"long"})
+                                  : fmtDateNoYear(i.from) + " – " + fmtDateNoYear(i.to)];
+      if(i.kind === "period") bits.push(formatTime12(i.standardIn) + " – " + formatTime12(i.standardOut));
+      else if(i.days > 1) bits.push(i.days + " days");
+      if(i.kind === "eid") bits.push("Expected");
+      return '<li class="cu-row">'+
+        '<span class="cu-date" aria-hidden="true"><span class="cu-month">'+escapeHtml(d.toLocaleDateString(APP_LOCALE, {month:"short"}))+'</span>'+
+          '<span class="cu-day">'+d.getDate()+'</span></span>'+
+        '<span class="cu-text">'+title+
+          '<span class="visually-hidden">'+escapeHtml(fmtDateNoYear(i.from))+'</span>'+
+          '<span class="cu-sub">'+bits.map(function(b){ return '<span>'+escapeHtml(b)+'</span>'; }).join("")+'</span></span>'+
+        '<span class="cu-when'+(i.inDays <= 0 ? " is-now" : "")+'">'+comingUpWhen(i.inDays)+'</span>'+
+      '</li>';
     }).join("");
-    hydrateAvatars(list);
   }
 
   // No banner any more for an admin viewing someone else's record: the
@@ -11146,31 +11039,21 @@ import { stepIn, positions, slideFrom, leave, flash, enter, pill, crossfade } fr
   function teamStatus(rows, personSettings){
     var today = todayStr();
     var e = rows.find(function(r){ return r.date === today; });
-    // `short` is for the Overview's "In today" list and nothing else. That row
-    // deliberately lets the pill give way before the name does (see .tt-row
-    // .team-status) because the check circle beside it already carries
-    // settled-vs-outstanding — but giving way was implemented as an ellipsis,
-    // and "Done today" squeezed next to a long name rendered as "D…", which
-    // reads as a rendering fault rather than as a decision. A word that fits
-    // is the same intent without the broken-looking stub, and it reuses the
-    // compact vocabulary the calendar cells already speak.
-    if(e && e.clockIn && !e.clockOut) return {cls:"in", label:"Clocked in", short:"In"};
+    if(e && e.clockIn && !e.clockOut) return {cls:"in", label:"Clocked in"};
     if(e && EXCUSED_TYPES.indexOf(e.type) !== -1)
-      return {cls:"excused", label:typeLabel(e.type), short:calTypeShort(e.type)};
-    if(e && e.clockIn && e.clockOut) return {cls:"done", label:"Done today", short:"Done"};
+      return {cls:"excused", label:typeLabel(e.type)};
+    if(e && e.clockIn && e.clockOut) return {cls:"done", label:"Done today"};
     // A remote, trip or training day logged without clock times: accounted
     // for and working elsewhere. It fell through to "Not logged today".
-    // Not "in" or "done" -- nobody clocked in -- so Overview's In today list
-    // (in/done only) leaves it out, as it leaves out leave.
     if(e && !e.clockIn && NO_TARGET_TYPES.indexOf(e.type) !== -1)
-      return {cls:"away", label:typeLabel(e.type), short:calTypeShort(e.type)};
-    if(!scheduledFor(personSettings, today)) return {cls:"off", label:"Day off", short:"Off"};
+      return {cls:"away", label:typeLabel(e.type)};
+    if(!scheduledFor(personSettings, today)) return {cls:"off", label:"Day off"};
     // "Not logged" alone read as a verdict on the whole card — which sits
     // right above real monthly totals ("32h 5m worked · 133% of target"),
     // so a person with a strong month still carried a badge that looked
     // like it was denying that. Naming "today" makes it unambiguous this
     // pill answers a different, narrower question than the rest of the card.
-    return {cls:"missing", label:"Not logged today", short:"Not logged"};
+    return {cls:"missing", label:"Not logged today"};
   }
 
   async function renderTeam(){
@@ -12168,7 +12051,7 @@ import { stepIn, positions, slideFrom, leave, flash, enter, pill, crossfade } fr
   var APP_SETTINGS_LABELS = {
     announcement: "Announcement", announcement_active: "Announcement banner",
     announcement_until: "Announcement end date",
-    allow_registration: "Allow registrations", theme: "Theme (retired)",
+    allow_registration: "Allow registrations", allow_schedule_edit: "People edit their own times", theme: "Theme (retired)",
     default_settings: "Organisation defaults"
   };
   function appSettingsDiff(oldV, newV){
@@ -12552,6 +12435,8 @@ import { stepIn, positions, slideFrom, leave, flash, enter, pill, crossfade } fr
       var s = res.data || {};
       syncLabels(s.label_overrides);
       document.getElementById("setAllowRegistration").checked = s.allow_registration !== false;
+      document.getElementById("setScheduleEdit").checked = s.allow_schedule_edit === true;
+      document.getElementById("scheduleEditList").hidden = !Object.prototype.hasOwnProperty.call(s, "allow_schedule_edit");
       announcementExtras = Object.prototype.hasOwnProperty.call(s, "announcement_posted_at");
       document.getElementById("setAnnouncementUntilWrap").hidden = !announcementExtras;
       document.getElementById("announcementHideBtn").hidden = !announcementExtras;
@@ -12866,6 +12751,8 @@ import { stepIn, positions, slideFrom, leave, flash, enter, pill, crossfade } fr
   // Applies org-wide settings that affect every user, not just admins.
   function applyAppSettings(s){
     appSettingsRow = s || null;
+    paintScheduleAccess();
+    paintScheduleSource();
     var banner = document.getElementById("announcementBanner");
     if(announcementLive(s) && !announcementHiddenByMe(s)){
       document.getElementById("announcementText").textContent = s.announcement;
@@ -13114,6 +13001,16 @@ import { stepIn, positions, slideFrom, leave, flash, enter, pill, crossfade } fr
     if(!saved) box.checked = !on;
     else showToast(on ? "Sign-up is open." : "Sign-up is closed.", "success");
     updateRegistrationDefaultsHint();
+  });
+
+  onId("setScheduleEdit", "change", async function(){
+    var box = this;
+    var on = box.checked;
+    box.disabled = true;
+    var saved = await saveAppSettingsPatch({allow_schedule_edit: on});
+    box.disabled = false;
+    if(!saved) box.checked = !on;
+    else showToast(on ? "People can edit their own times." : "Only admins can edit schedules now.", "success");
   });
 
   // The message being typed survives a refresh of the console; posting, or
@@ -13819,7 +13716,6 @@ import { stepIn, positions, slideFrom, leave, flash, enter, pill, crossfade } fr
     } else if(opts.date){
       populateFilters();
       renderLog();
-      renderWeeklyIfOpen();
     }
     document.querySelector('.tab-btn[data-tab="'+(opts.tab || "log")+'"]').click();
     document.getElementById("appShell").scrollIntoView({behavior:"smooth", block:"start"});
@@ -14237,32 +14133,16 @@ import { stepIn, positions, slideFrom, leave, flash, enter, pill, crossfade } fr
     // then(). The catch() only stops a failure that lands before anything
     // awaits it from being reported as unhandled; the awaiting code still
     // sees the error and handles it as it always did.
-    // presence is the "In today" list, which renderTodayTeam() used to ask for
-    // only after the first full redraw. This is the employee version; an
-    // admin's list is built from other tables, and is swapped in below once
-    // the profile says who this is. It can't simply wait for the role: an
-    // employee's sign-in has no pause between the profile arriving and the
-    // first redraw, and supabase-js sends a request only on its next turn of
-    // the event loop -- so one made after the profile went out only once the
-    // redraw had finished (measured: 0.43s after the profile arrived).
-    var presenceDay = todayStr();
     signInPrefetch = {
       userId: user.id,
       data: Promise.all([sbFetchEntries(user.id), sbFetchSettings(user.id)]),
       appSettings: Promise.resolve(supabase.from("app_settings").select("*").eq("id", 1).maybeSingle()),
       announcementHide: Promise.resolve(supabase.from("announcement_hides").select("hidden_at")
-        .eq("user_id", user.id).limit(1)),
-      presenceDay: presenceDay,
-      // The one the device copy's draw already sent, when it is still in the
-      // air (see presenceInFlight); otherwise a fresh one.
-      presence: presenceInFlight && presenceInFlight.day === presenceDay
-        ? presenceInFlight.promise
-        : Promise.resolve(supabase.rpc("list_today_presence", {p_date: presenceDay}))
+        .eq("user_id", user.id).limit(1))
     };
     signInPrefetch.data.catch(function(){});
     signInPrefetch.appSettings.catch(function(){});
     signInPrefetch.announcementHide.catch(function(){});
-    signInPrefetch.presence.catch(function(){});
     // The bell's history, with the first round rather than two rounds later
     // behind the record and the app settings: it needs only who this is, and
     // it paints the bell itself when it lands. Fire-and-forget -- it is
@@ -14514,7 +14394,7 @@ import { stepIn, positions, slideFrom, leave, flash, enter, pill, crossfade } fr
       // ones with markup of their own inside (the Admin overview's stat cards,
       // say) hold figures rather than people, and are left alone.
       ["adminUsersList", "auditBody", "crashBody", "notifyPeopleList", "awayList",
-       "teamList", "teamActivityList", "teamSummary", "todayTeamList", "notifList",
+       "teamList", "teamActivityList", "teamSummary", "comingUpList", "notifList",
        "viewerSelect", "logBody", "pushDevicesList", "passkeyList"].forEach(function(id){
         var el = document.getElementById(id);
         if(el) el.innerHTML = "";

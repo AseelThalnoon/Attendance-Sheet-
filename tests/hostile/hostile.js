@@ -448,6 +448,127 @@ async function run(){
     await h.close();
   }
 
+  // ---- People edit their own times while the admin's switch is on ---------
+  // 20261227175138_people_edit_own_times: Start, End and leave days only,
+  // through set_my_schedule(). Switched off meanwhile, the save is refused
+  // and the form locks with the saved values back in it.
+  {
+    const me = D.profile(1);
+    const h = await boot({ meId: me.id, seed: {
+      profiles: [me], entries: [],
+      app_settings: [{ id: 1, default_settings: D.SETTINGS, allow_registration: true, allow_schedule_edit: true }],
+      user_settings: [{ user_id: me.id, settings: Object.assign({}, D.SETTINGS, { remindClockIn: false,
+        periods: [{ id: "r1", name: "Ramadan", start: "2026-02-18", end: "2026-03-19", standardIn: "10:00", standardOut: "15:00", targetMin: 300 }] }) }]
+    }});
+    await goTab(h.page, "settings");
+    await h.page.click("#cnav-hours");
+    await settle(h.page, 400);
+    const look = () => h.page.evaluate(() => {
+      const shown = id => !!document.getElementById(id).getClientRects().length;
+      const off = s => document.querySelector(s).matches(":disabled");
+      return { start: off("#sIn"), end: off("#sOut"), leave: off("#sLeaveDays"), days: off("#wd0"), period: off("#periodsList input"),
+        save: shown("saveSettingsBtn"), add: shown("addRamadanBtn"),
+        note: document.getElementById("scheduleLockText").textContent, value: document.getElementById("sIn").value };
+    });
+    const open = await look();
+    ok(!open.start && !open.end && !open.leave && open.days && open.period && open.save && !open.add && /^You can change/.test(open.note),
+      "switch on: Start, End and leave days are open, workdays and Ramadan are not", JSON.stringify(open));
+    await h.page.fill("#sIn", "09:00");
+    await h.page.fill("#sOut", "16:30");
+    await h.page.fill("#sLeaveDays", "25");
+    await h.page.click("#saveSettingsBtn");
+    await settle(h.page, 700);
+    const row = () => h.backend.state.user_settings.find(r => r.user_id === me.id).settings;
+    ok(row().standardIn === "09:00" && row().standardOut === "16:30" && row().targetMin === 450 && row().annualLeaveDays === 25 &&
+       row().periods.length === 1 && row().remindClockIn === false,
+      "their three values save, with the target to match and the rest untouched", JSON.stringify(row()));
+    h.backend.state.app_settings[0].allow_schedule_edit = false;
+    await h.page.fill("#sIn", "10:00");
+    await h.page.click("#saveSettingsBtn");
+    await settle(h.page, 900);
+    const shut = await look();
+    ok(row().standardIn === "09:00" && shut.start && !shut.save && shut.value === "09:00",
+      "switched off meanwhile: refused, and the form locks on the saved schedule", JSON.stringify(shut));
+    // The refused save above is a 400 by design, which the browser logs.
+    const errs = h.errors.filter(e => !/status of 400/.test(e));
+    ok(errs.length === 0, "own times: no script errors", errs.join(" | "));
+    await h.close();
+  }
+
+  // ---- Trends > Yearly with and without Ramadan ---------------------------
+  // The schedule's own dates decide: 2026's begin on 19 February here. 2025
+  // has none, so nothing of it is left out and the page says so.
+  {
+    const me = D.profile(1);
+    const day = (id, date, out) => ({ id, user_id: me.id, date, type: "regular", clock_in: "08:00:00", clock_out: out,
+      note: "", created_at: date + "T08:00:00Z", updated_at: date + "T08:00:00Z" });
+    const h = await boot({ meId: me.id, seed: { profiles: [me],
+      entries: [day("a", "2025-02-27", "16:00:00"), day("b", "2025-03-02", "12:00:00"), day("c", "2025-03-30", "16:00:00"),
+        day("d", "2026-02-18", "16:00:00"), day("e", "2026-02-19", "13:00:00")],
+      user_settings: [{ user_id: me.id, settings: Object.assign({}, D.SETTINGS, { workDays: [0, 1, 2, 3, 4],
+        periods: [{ id: "r", name: "Ramadan 2026", start: "2026-02-19", end: "2026-03-20", standardIn: "08:00", standardOut: "13:00", targetMin: 300 }] }) }]
+    }});
+    await goTab(h.page, "trends");
+    await h.page.click('[data-subtab="yearly"]');
+    await settle(h.page, 400);
+    const table = () => h.page.evaluate(() => [...document.querySelectorAll("#yearlyBody tr")].map(r =>
+      ["Year", "Avg / Day"].map(l => r.querySelector(`[data-label="${l}"]`).textContent.replace(l, "").trim()).join(" ")).join(" | "));
+    const withIt = await table();
+    ok(withIt === "2026 6h 30m | 2025 6h 40m", "Yearly includes Ramadan until told otherwise", withIt);
+    const typical = view => h.page.evaluate(v => [document.getElementById(v + "Times").innerText.replace(/\s+/g, " ").trim()]
+      .concat([...document.querySelectorAll("#" + v + "Body [data-label^=Typical]")].map(c => c.lastChild.textContent)).join(" | "), view);
+    const times = await typical("yearly");
+    ok(times === "Typical In 8:00 AM Typical Out 4:00 PM | 8:00 AM – 2:30 PM | 8:00 AM – 4:00 PM", "Yearly says when they usually come and go", times);
+    await h.page.click('label[for="yearlyRamadan"]');
+    await settle(h.page, 400);
+    const without = await table();
+    ok(without === "2026 8h | 2025 6h 40m", "Include Ramadan off leaves out the days in the schedule's Ramadan dates", without);
+    const timesWithout = await typical("yearly");
+    ok(/\| 8:00 AM – 4:00 PM \| 8:00 AM – 4:00 PM$/.test(timesWithout), "and leaves Ramadan's out of the usual times too", timesWithout);
+    const hint = await h.page.evaluate(() => { const e = document.getElementById("yearlyRamadanHint"); return e.hidden ? "" : e.textContent; });
+    ok(hint === "No Ramadan dates in the schedule for 2025.", "and a year with no dates set is named", hint);
+    await h.page.reload();
+    await settle(h.page, 1500);
+    ok(await h.page.evaluate(() => !document.getElementById("yearlyRamadan").checked), "and the choice is kept on this device");
+    await goTab(h.page, "trends");
+    await h.page.click('[data-subtab="monthly"]');
+    await settle(h.page, 400);
+    const monthly = await typical("monthly");
+    ok(monthly === "Typical In 8:00 AM Typical Out 2:30 PM | 8:00 AM – 2:30 PM", "Monthly says it for the year chosen, and for each month", monthly);
+    await h.page.setViewportSize({ width: 320, height: 700 });
+    await settle(h.page, 400);
+    const lead = await h.page.evaluate(() => {
+      const r = document.querySelector("#monthlyBody tr"), at = l => {
+        const g = document.createRange(); g.selectNodeContents(r.querySelector(`[data-label="${l}"]`)); return g.getBoundingClientRect(); };
+      const [name, avg, times, over] = ["Month", "Avg / Day", "Typical In – Out", "Overtime"].map(at);
+      return { first: avg.top < name.bottom && times.top >= avg.bottom - 2, clear: name.right <= avg.left && times.right <= over.left,
+        lines: Math.round(r.getBoundingClientRect().height), figure: r.querySelector(".c-figure").textContent };
+    });
+    ok(lead.first && lead.clear && lead.lines < 70 && lead.figure === "Avg / Day6h 30m", "on a phone a month is two lines, its average leading", JSON.stringify(lead));
+    ok(h.errors.length === 0, "Yearly without Ramadan: no script errors", h.errors.join(" | "));
+    await h.close();
+  }
+
+  // ---- The admin's switch for it ------------------------------------------
+  {
+    const me = D.profile(1, { role: "admin" });
+    const h = await boot({ meId: me.id, seed: {
+      profiles: [me], entries: [], user_settings: [{ user_id: me.id, settings: D.SETTINGS }],
+      app_settings: [{ id: 1, default_settings: D.SETTINGS, allow_registration: true, allow_schedule_edit: true }]
+    }});
+    await goTab(h.page, "admin");
+    await h.page.click("#cnav-admin-defaults");
+    await settle(h.page, 600);
+    const was = await h.page.evaluate(() => document.getElementById("setScheduleEdit").checked);
+    await h.page.click('label[for="setScheduleEdit"]');
+    await settle(h.page, 600);
+    const dirty = await h.page.evaluate(() => document.getElementById("defaultsCommit").classList.contains("is-dirty"));
+    ok(was && h.backend.state.app_settings[0].allow_schedule_edit === false && !dirty,
+      "the admin's editing switch saves at once, without marking the Team Schedule as changed", JSON.stringify({ was, dirty }));
+    ok(h.errors.length === 0, "editing switch: no script errors", h.errors.join(" | "));
+    await h.close();
+  }
+
   // ---- An admin edits one person's schedule from People -------------------
   // New accounts start on the organisation default; an admin changes one
   // person's from Admin > People > Edit Schedule, which must land on THAT
@@ -1327,36 +1448,6 @@ async function run(){
     const ipad = say("Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) AppleWebKit/605.1.15 Version/18.0 Safari/605.1", false, 5);
     ok(/Home Screen/.test(ipad) && !/Add to Dock/.test(ipad),
       "an iPad (which calls itself a Mac) gets the Home Screen steps", ipad.slice(0, 100));
-  }
-
-  // ---- "In today" lists people in the order they arrived ------------------
-  // Earliest clock-in first, whether that person is still in or already done;
-  // the pill beside each name says which. Run as the admin and as an employee,
-  // because the two read today through different paths (the tables directly
-  // versus list_today_presence()).
-  {
-    const pad2 = n => String(n).padStart(2, "0");
-    const T = (d => `${d.getFullYear()}-${pad2(d.getMonth() + 1)}-${pad2(d.getDate())}`)(new Date());
-    const mk = (n, name, role) => ({ id: D.UUID(n), email: `a${n}@example.com`, full_name: name,
-      role: role || "user", avatar_updated_at: null, created_at: "2026-01-01T00:00:00Z" });
-    const people = [ mk(1, "Amy Late"), mk(2, "Zed Early"), mk(3, "Max Middle"),
-      mk(4, "Kim Nothing"), mk(5, "Boss Admin", "admin") ];
-    const entries = [
-      { id: "t1", user_id: D.UUID(1), date: T, clock_in: "09:40:00", clock_out: null, type: "regular", note: "" },
-      { id: "t2", user_id: D.UUID(2), date: T, clock_in: "07:15:00", clock_out: "15:00:00", type: "regular", note: "" },
-      { id: "t3", user_id: D.UUID(3), date: T, clock_in: "08:05:00", clock_out: null, type: "regular", note: "" }
-    ];
-    for (const meId of [D.UUID(5), D.UUID(4)]) {
-      const who = meId === D.UUID(5) ? "admin" : "employee";
-      const h = await boot({ meId, seed: { profiles: people, entries,
-        user_settings: people.map(p => ({ user_id: p.id, settings: D.SETTINGS })) }});
-      await settle(h.page, 900);
-      const order = await h.page.evaluate(() =>
-        [...document.querySelectorAll("#todayTeamList .tt-name")].map(n => n.textContent.trim().split(" ")[0]));
-      ok(JSON.stringify(order) === JSON.stringify(["Zed", "Max", "Amy"]),
-        `In today runs earliest arrival first, done or not (${who})`, JSON.stringify(order));
-      await h.close();
-    }
   }
 
   // ---- The roster leads with whoever is working today --------------------

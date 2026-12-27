@@ -158,8 +158,7 @@ async function start(opts){
     const sd = seed();
     sd.profiles = sd.profiles.map(p => p.id === me.id ? Object.assign({}, p, { role: "admin" }) : p);
     const h = await start({ viewport: DESKTOP, meId: me.id, seed: sd });
-    // Own-record reads only: an admin's catch-up also reads everyone's day
-    // for the "In today" list, which is not the refresh this is about.
+    // Own-record reads only: that is the refresh this is about.
     const entryReads = h => h.backend.state.log.filter(l => l.method === "GET" &&
       l.path === "/rest/v1/entries" && l.search.includes("user_id=eq." + me.id)).length;
     await goTab(h.page, "settings");

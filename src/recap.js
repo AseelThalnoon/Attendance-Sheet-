@@ -19,7 +19,7 @@
 // Every day is judged by the schedule module's own computeEntry, so a day
 // that is short here is short on the Overview and in Shortfall too.
 import { EXCUSED_TYPES, NO_TARGET_TYPES, countsAsWorked } from "./constants.js";
-import { dateFromStr, dateToStr, timeToMinutes } from "./time.js";
+import { dateFromStr, dateToStr, timeToMinutes, median } from "./time.js";
 
 // More than this many calendar days without a worked day ends a logging
 // stretch. A month's leave is shorter; a record that stops for a season and
@@ -38,12 +38,6 @@ function addDays(s, n){ var d = dateFromStr(s); d.setDate(d.getDate() + n); retu
 function daysBetween(a, b){ return Math.round((dateFromStr(b) - dateFromStr(a)) / 86400000); }
 function monthEnd(mk){ var d = dateFromStr(mk + "-01"); d.setMonth(d.getMonth() + 1); d.setDate(0); return dateToStr(d); }
 function shiftMonth(mk, n){ var d = dateFromStr(mk + "-01"); d.setMonth(d.getMonth() + n); return dateToStr(d).slice(0, 7); }
-function median(list){
-  if(!list.length) return null;
-  var s = list.slice().sort(function(a, b){ return a - b; });
-  var mid = s.length >> 1;
-  return Math.round(s.length % 2 ? s[mid] : (s[mid - 1] + s[mid]) / 2);
-}
 function isAwayType(t){ return EXCUSED_TYPES.indexOf(t) !== -1 || NO_TARGET_TYPES.indexOf(t) !== -1; }
 // When the row was written, on this device's clock: what tells a punch made
 // on arrival from a day typed in afterwards. Rows queued offline and older

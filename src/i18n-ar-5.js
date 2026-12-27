@@ -283,7 +283,6 @@ register({
   "{p} overlaps another period. Date ranges can't overlap.": "{p}: تتداخل مع فترة أخرى، والفترات لا يجوز أن تتداخل.",
   "All of {y}": "عام {y} كاملًا",
   "{x}: no data": "{x}: لا بيانات",
-  "Wk of {d}": "أسبوع {d}",
   "Week of {d}": "أسبوع {d}",
   "Hours worked each day, week of {d}": "ساعات العمل في كل يوم، أسبوع {d}",
   "You never clocked out on {d}": "لم تسجّل انصرافك يوم {d}",

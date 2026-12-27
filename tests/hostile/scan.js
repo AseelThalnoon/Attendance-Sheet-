@@ -11,7 +11,7 @@ const MEASURE = () => {
                 overflow: [], tallRows: [], clipped: [] };
   const vw = document.documentElement.clientWidth;
 
-  document.querySelectorAll("#logBody tr, .roster-card, .tt-row, .audit-row, tbody tr").forEach(el => {
+  document.querySelectorAll("#logBody tr, .roster-card, .cu-row, .audit-row, tbody tr").forEach(el => {
     const r = el.getBoundingClientRect();
     if(r.height > 60) out.tallRows.push({ id: el.className || el.tagName, h: Math.round(r.height),
       text: (el.textContent || "").trim().slice(0, 40) });

@@ -17,7 +17,7 @@
 //
 // app.js stays the owner of the state. Nothing here writes to settings.
 import { DAY_NAMES, DAY_FULL, EXCUSED_TYPES, HALF_TYPES, NO_TARGET_TYPES } from "./constants.js";
-import { dateFromStr, dateToStr, todayStr, timeToMinutes, formatTime12, minutesToHoursStr } from "./time.js";
+import { dateFromStr, dateToStr, todayStr, timeToMinutes, formatTime12, minutesToHoursStr, median } from "./time.js";
 
 export function makeSchedule(getSettings){
   function isScheduled(dateStr){
@@ -156,6 +156,46 @@ export function makeSchedule(getSettings){
     };
   }
 
+  // What the Log paints red (owner, 2026-12-27): a clock-in after the day's
+  // Start and a clock-out before its End, whether or not the hours were made
+  // up. Colour only: what COUNTS as late is computeEntry's lateMin, which
+  // still forgives a day that made its hours. Days with no fixed hours (off
+  // days, leave, WFH, trips, training) mark nothing. A half day has no fixed
+  // half, so its In follows computeEntry and its Out is never early.
+  function clockMarks(e){
+    var c = computeEntry(e);
+    if(!c.scheduled || EXCUSED_TYPES.indexOf(e.type) !== -1 || NO_TARGET_TYPES.indexOf(e.type) !== -1)
+      return { afterStart:0, beforeEnd:0 };
+    if(c.half) return { afterStart:c.lateMin, beforeEnd:0 };
+    var inAt = e.clockIn ? timeToMinutes(e.clockIn) : null;
+    var outAt = e.clockOut ? timeToMinutes(e.clockOut) : null;
+    // An out at 1 AM on a day begun at 4 PM is past End, not before it.
+    if(inAt !== null && outAt !== null && outAt < inAt) outAt += 24*60;
+    return {
+      afterStart: inAt === null ? 0 : Math.max(0, inAt - timeToMinutes(c.sched.standardIn)),
+      beforeEnd: outAt === null ? 0 : Math.max(0, timeToMinutes(c.sched.standardOut) - outAt)
+    };
+  }
+
+  // When a person usually comes and goes, in minutes after midnight: the
+  // middle arrival and departure over ordinary finished workdays, so one 11 AM
+  // start doesn't move it the way it moves an average. The same days as
+  // Recap's "Typical start" (src/recap.js, collect), so the two agree. A half
+  // day has a real arrival but no usual departure, and an out past midnight
+  // has no place on the same clock.
+  function typicalTimes(list){
+    var ins = [], outs = [];
+    list.forEach(function(e){
+      if(!isScheduled(e.date) || EXCUSED_TYPES.indexOf(e.type) !== -1 || NO_TARGET_TYPES.indexOf(e.type) !== -1) return;
+      var c = computeEntry(e);
+      if(c.open || c.workedMin === null) return;
+      var inAt = timeToMinutes(e.clockIn), outAt = timeToMinutes(e.clockOut);
+      ins.push(inAt);
+      if(!c.half && outAt >= inAt) outs.push(outAt);
+    });
+    return { inMin: median(ins), outMin: median(outs) };
+  }
+
   // The week starts on the first configured working day rather than always
   // Sunday. Hardcoding Sunday was right for the Sun–Thu default but split every
   // week in half for a Mon–Fri organisation, so weekly cards straddled two
@@ -181,6 +221,6 @@ export function makeSchedule(getSettings){
 
   return {
     isScheduled, targetMinPerDay, scheduleFor, workDaysLabel, scheduleSummary,
-    computeEntry, weekStartDow, weekStartDate, weekKey
+    computeEntry, clockMarks, typicalTimes, weekStartDow, weekStartDate, weekKey
   };
 }
