@@ -25,6 +25,7 @@ registerNouns({
   "hour": { one: "ساعة واحدة", two: "ساعتان", twoGen: "ساعتين", few: "{n} ساعات", many: "{n} ساعة", other: "{n} ساعة", zero: "{n} ساعة" },
   "minute": { one: "دقيقة واحدة", two: "دقيقتان", twoGen: "دقيقتين", few: "{n} دقائق", many: "{n} دقيقة", other: "{n} دقيقة", zero: "{n} دقيقة" },
   "week": { one: "أسبوع واحد", two: "أسبوعان", twoGen: "أسبوعين", few: "{n} أسابيع", many: "{n} أسبوعًا", other: "{n} أسبوع", zero: "{n} أسبوع" },
+  "year": { one: "سنة واحدة", two: "سنتان", twoGen: "سنتين", few: "{n} سنوات", many: "{n} سنة", other: "{n} سنة", zero: "{n} سنة" },
   "month": { one: "شهر واحد", two: "شهران", twoGen: "شهرين", few: "{n} أشهر", many: "{n} شهرًا", other: "{n} شهر", zero: "{n} شهر" },
   "account": { one: "حساب واحد", two: "حسابان", twoGen: "حسابين", few: "{n} حسابات", many: "{n} حسابًا", other: "{n} حساب", zero: "{n} حساب" },
   "admin": { one: "مسؤول واحد", two: "مسؤولان", twoGen: "مسؤولَين", few: "{n} مسؤولين", many: "{n} مسؤولًا", other: "{n} مسؤول", zero: "{n} مسؤول" },
@@ -67,6 +68,9 @@ register({
   // ---- Punctuality ----
   "typical start": "حضورك في أغلب الأيام",
   "Typical finish": "الانصراف المعتاد",
+  "Typical In": "الحضور المعتاد",
+  "Typical Out": "الانصراف المعتاد",
+  "Typical In – Out": "الحضور – الانصراف المعتاد",
   "Latest": "الأكثر تأخرًا",
 
   // ---- Hours ----

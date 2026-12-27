@@ -286,26 +286,6 @@ function createBackend(seed){
       });
       return json(added);
     }
-    if(name === "list_today_presence"){
-      // Mirrors the real function as 20261115135254 leaves it: only the people
-      // who clocked in that day (a finished leave/sick/holiday day is not one
-      // of them), no day type at all, and an address only for somebody with no
-      // name to show -- in no particular order, the client does the sorting.
-      // The function it replaced returned every entry with its type and every
-      // address; the client reads both shapes, so this is the stricter one.
-      const EXCUSED = ["leave", "sick", "holiday", "other"];
-      const rows = state.entries
-        .filter(e => e.date === args.p_date && e.clock_in && (!e.clock_out || !EXCUSED.includes(e.type)))
-        .map(e => {
-          const p = state.profiles.find(x => x.id === e.user_id);
-          return p ? { user_id: p.id, full_name: p.full_name,
-            email: String(p.full_name || "").trim() ? null : p.email,
-            avatar_updated_at: p.avatar_updated_at || null,
-            clock_in: e.clock_in, clock_out: e.clock_out } : null;
-        })
-        .filter(Boolean);
-      return json(rows);
-    }
     if(name === "dismiss_notifications"){
       let cleared = 0;
       state.push_notifications
@@ -384,6 +364,23 @@ function createBackend(seed){
       }
       row.settings = Object.assign({}, row.settings, { [args.p_key]: args.p_on });
       return json(null);
+    }
+    // The other door (20261227175138_people_edit_own_times.sql): own Start,
+    // End and leave days, while the admin's switch is on.
+    if(name === "set_my_schedule"){
+      const cfg = state.app_settings[0] || {};
+      const me = state.profiles.find(p => p.id === state.meId);
+      if(cfg.allow_schedule_edit !== true && !(me && me.role === "admin"))
+        return json({ code: "P0001", message: "Your admin has turned off schedule editing." }, 400);
+      const min = t => Number(t.slice(0, 2)) * 60 + Number(t.slice(3));
+      let row = state.user_settings.find(r => r.user_id === state.meId);
+      if(!row){
+        row = { user_id: state.meId, settings: Object.assign({}, cfg.default_settings || {}) };
+        state.user_settings.push(row);
+      }
+      row.settings = Object.assign({}, row.settings, { standardIn: args.p_start, standardOut: args.p_end,
+        targetMin: (min(args.p_end) - min(args.p_start) + 1440) % 1440, annualLeaveDays: args.p_leave_days });
+      return json(row.settings);
     }
     return json({ message: "unknown rpc " + name }, 404);
   }

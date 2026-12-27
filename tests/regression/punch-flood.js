@@ -10,7 +10,7 @@
 //     its stage -- the whole screen on a phone, the clock panel or the sticky
 //     bar above that -- and says the minute the server was actually sent;
 //   * it goes back to where that control is BY THEN. The page moves under it:
-//     the save repaints the Overview and the "In today" card redraws a moment
+//     the save repaints the Overview and the cards above it redraw a moment
 //     later, which on a phone shifts the card's button by 30px mid-flood;
 //   * it is decoration and behaves like it: it leaves by itself, a tap sends
 //     it away without reaching whatever is underneath, and on a desktop the
@@ -279,8 +279,8 @@ async function start(opts){
     const f = await press(h.page, "qcClockBtn");
     ok(!!f && /\bis-screen\b/.test(f.cls) && f.parent === "body", "phone, the card's button: still the whole screen", f && (f.cls + " in " + f.parent));
     ok(!!f && near(f.px, f.cx) && near(f.py, f.cy), "from that button, not from the bar", f && `origin ${f.px},${f.py}  button ${f.cx},${f.cy}`);
-    // By the time it turns, the "In today" card above has redrawn with this
-    // person in it and the button is somewhere else on the screen. The way
+    // By the time it turns, the Overview has redrawn above the button and it
+    // may be somewhere else on the screen. The way
     // back is aimed at where it is, not at where it was.
     const back = await leaving(h.page, "qcClockBtn");
     ok(!!back && near(back.px, back.cx) && near(back.py, back.cy), "and it drains back into the button where the button now is",

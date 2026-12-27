@@ -8,11 +8,9 @@
 //     Who's Away, then the data checks), the last starting at 1.3s. All of
 //     them need only the signed-in admin; two of them are what the others
 //     need to DRAW, never to ask. One round now.
-//   - An admin's open threw away the "In today" answer the sign-in had just
-//     fetched (list_today_presence) and rebuilt it from today's entries and
-//     everyone's schedules -- a second round for the same list.
-//   - A returning open asked list_today_presence twice in its first round:
-//     once from the device copy's draw, once from the sign-in's prefetch.
+//   - The Overview's "In today" list cost a request of its own on every open,
+//     and once two. The card is "Coming up" since 2026-12-27, drawn from the
+//     record already on its way, so nobody's presence is asked for at all.
 //   - The bell's history waited two rounds behind the record and the app
 //     settings, and the Team Schedule was asked for on its own although the
 //     whole app_settings row was already on its way.
@@ -76,10 +74,10 @@ const count = (log, re) => log.filter(r => re.test(key(r))).length;
     const first = Math.min(...open.map(r => r.at));
     const startOf = re => { const r = open.find(x => re.test(key(x))); return r ? r.at - first : null; };
 
-    ok(count(open, /rpc\/list_today_presence/) === 1,
-      "an admin's open asks for In today once", open.map(key).join(" | "));
+    ok(count(open, /rpc\/list_today_presence/) === 0,
+      "an admin's open doesn't ask who is in today", open.map(key).join(" | "));
     ok(count(open, new RegExp("GET entries\\?select=user_id,date,clock_in,clock_out,type&date=eq\\." + today)) === 0,
-      "and does not rebuild it from today's entries");
+      "and does not read it off today's entries");
     ok(count(open, /GET user_settings\?select=user_id,settings/) === 0,
       "or from everyone's schedules");
     const bell = startOf(/rpc\/list_my_notifications/);
@@ -87,14 +85,6 @@ const count = (log, re) => log.filter(r => re.test(key(r))).length;
       "the bell's history goes with the first round", `started ${bell}ms after the first request`);
     ok(count(open, /GET app_settings\?select=default_settings/) === 0,
       "the Team Schedule comes with the app_settings row already being fetched, not on its own");
-
-    const inToday = await h.page.evaluate(() => ({
-      names: Array.from(document.querySelectorAll("#todayTeamList .tt-name")).map(n => n.textContent),
-      count: document.getElementById("todayTeamCount").textContent
-    }));
-    ok(inToday.names.join("|") === "Omar Went Home|Sara Still In" && inToday.count === "1 in now · 1 done",
-      "an admin's In today lists who clocked in (in arrival order), not who is on leave or has not come in",
-      JSON.stringify(inToday));
 
     // ---- Admin ----------------------------------------------------------------
     const t1 = Date.now();
@@ -123,12 +113,9 @@ const count = (log, re) => log.filter(r => re.test(key(r))).length;
     await h.page.waitForSelector("#appShell:not([style*='display: none'])", { timeout: 15000 });
     await settle(h.page, 2500);
     const back = since(h, t2);
-    ok(count(back, /rpc\/list_today_presence/) === 1,
-      "a returning open asks for In today once, not once for the device copy and again for the sign-in",
-      back.filter(r => /list_today_presence/.test(key(r))).map(r => (r.at - t2) + "ms").join(", "));
-    const names = await h.page.evaluate(() =>
-      Array.from(document.querySelectorAll("#todayTeamList .tt-name")).map(n => n.textContent).join("|"));
-    ok(names === "Omar Went Home|Sara Still In", "and still lists who clocked in", names);
+    ok(count(back, /rpc\/list_today_presence/) === 0, "nor does a returning open");
+    ok(await h.page.evaluate(() => document.querySelectorAll("#comingUpList .cu-row").length) > 0,
+      "and Coming up is drawn without it");
 
     ok(h.errors.length === 0, "no script errors", h.errors.join(" | "));
   } finally {

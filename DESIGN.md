@@ -588,7 +588,7 @@ and the Admin sections across pages too. Reading a month should not be a
 navigation task.
 
 A tab with room left over spends it on its own content, not on canvas. Trends
-and Shortfall each kept their real numbers — the weekly, monthly and shortfall
+and Shortfall each kept their real numbers — the yearly, monthly and shortfall
 tables — behind a collapsed accordion, and ended in 234px and 165px of empty
 canvas at 1440x900 with nothing saying a click was owed. Those three open on
 arrival now. The chart above each still leads; the table is the same month in the
@@ -613,12 +613,19 @@ whose cells were drawn to the height they were given; `CARD_FILLS_FRAME` is empt
 since Recap replaced it (2026-11-22). Recap, like the Overview, sits on the page
 outside the tab card, so its cards can carry their own surfaces.
 
+**A Trends row is what it is, the average, the usual times and the overtime**
+(2026-12-27, owner: "the trend tab look so complicated"). Days, Total and Target
+went: a month's hours are only ever read against another month's, and the average
+is that comparison. On a phone it is two lines, with the average as the figure. The
+chart prints a value on every point only where each has room; on a phone it is the
+latest alone, and a tap says the rest.
+
 ### Flex-shrink protection has to reach every level
 The direct-child rule that stops a panel's children from being flex-shrunk
 into clipping (`#tabContentCard > .tab-panel.active > *{flex-shrink:0;}`,
 above) only reaches direct children. Trends nests one level deeper than every
 other tab — its children are the two `.sub-tab-panel`s, not the period-card
-and accordion-section that actually hold height — so opening "Weekly totals"
+and accordion-section that actually hold height — so opening "Yearly totals"
 in a short window shrank the table's own box instead of the panel scrolling:
 `.accordion-section{overflow:hidden}` gives it an automatic minimum size of
 zero per the flexbox spec, so it clipped rows off the bottom rather than
@@ -966,7 +973,7 @@ An open shift is said here the same way as in the rail: "Leave at" with the
 time as the figure, and "In since 8:02 AM" under it.
 
 ### The Overview grid
-Four figures across the top; the portrait, the month's shape and who is in today
+Four figures across the top; the portrait, the month's shape and what is coming up
 across the middle; the clock as a band along the bottom. Above 1100px it is a
 named-area grid whose middle row takes whatever the frame has left; below that
 the same sections stack in source order.
@@ -1002,11 +1009,14 @@ On a phone the header is one row on every tab, the Overview included, and above
 760px the heading names the tab ("Log", "Recap") rather than greeting on all
 of them.
 
-**The roster spans the middle row and the clock's**, so the clock is a band under
-the portrait and Day Types rather than the full width of the tab. A pass tried it
-the other way — roster in its row, clock full width — on the grounds that a card
-should be as tall as its content; it was rejected, and the tall roster is the
-committed shape. Which makes its empty state load-bearing:
+**Coming up, not who is in** (2026-12-27, owner's decision). The third card was
+"In today": who had clocked in, in the order they arrived, on everyone's screen.
+People minded being watched. It lists what is ahead for the person instead: leave
+and trips on their record, days an admin marked, the two fixed public holidays,
+Ramadan's hours from the schedule, and Eid al-Fitr the day after it, marked
+"Expected" until an admin marks the real days. Dates that follow the moon come
+from the schedule, never from a guess. Nothing on the Overview is about anyone
+else; who is in is the Team tab's, for admins.
 
 **The first-run card's affordances have to be real.** An account with no
 entries gets one card in place of the stats row, the portrait and the day-types
@@ -1075,12 +1085,6 @@ away. It clicks the real `#cnav-hours` nav item now rather than reaching into
 `initConsole`, which is the same rule the tab hop already follows: drive the
 control, not the state behind it, so every `aria-selected`, section toggle and
 Save-visibility rule the console owns fires once and in one place.
-
-**The roster's empty state holds its card.** It is a card in a filled row, so
-"nobody yet" has to occupy the row the way a list of names would; one sentence
-pinned to the top read as something that had failed to load. Its error state
-takes the same shape and names both the problem and the way back, so a failure
-cannot be mistaken for an empty morning.
 
 ### Cards
 22px radius, no border, `--shadow-sm` at rest. Headings are 700/21px with no
@@ -1181,6 +1185,12 @@ under most fields. Now:
   with room for the raised clock button) and says "Unsaved changes" beside
   Discard and Save. `fillSettingsForm()` clears it, so a save, a discard or
   a fresh load all leave it clean.
+- **People edit their own times, while an admin allows it** (2026-12-27,
+  owner's decision, amending the next entry). With Admin › Team Schedule ›
+  "People can edit their own times" on (`app_settings.allow_schedule_edit`),
+  anyone changes their own Start, End and leave days, through
+  `set_my_schedule()`, which checks the switch itself. Workdays and Ramadan
+  stay locked (`[data-admin-only]` fieldsets). Off, everything below applies.
 - **Schedules are set by admins** (2026-11-18, owner's decision). Anyone
   else sees their Schedule read-only: the form is one `fieldset#scheduleForm`
   set `disabled`, so every field in it, the Ramadan cards included, locks at
@@ -1256,7 +1266,9 @@ under most fields. Now:
     also showed its late minutes (red in the Log, a number in the CSV), so
     it went too (owner's choice, 2026-11-18). Saved `lateOnlyIfShort` and
     `graceMin` are ignored and dropped on the next save. One line under the
-    target card says the rule.
+    target card says the rule. The Log's colour is separate (owner,
+    2026-12-27): In after Start and Out before End are always red there
+    (`clockMarks`), made-up hours or not; what counts as late is unchanged.
   - **Team Schedule reads like Schedule**: Workdays as the same one
     row, Start and End with the daily-target card, leave days, then Ramadan
     & shorter days with "+ Ramadan" / "+ Other Dates". Its one-field
@@ -1650,7 +1662,7 @@ Four things changed on 2026-11-16, on the owner's decision:
   space when the cell is narrow.
 
 ### Navigation and motion
-Shortfall is a view inside Trends — the third button on the Weekly / Monthly
+Shortfall is a view inside Trends — the third button on the Monthly / Yearly
 switch — rather than a destination of its own (changed 2026-11-16, on the
 owner's decision). The phone bar is the same for everyone: Overview, Log, the
 clock, Trends, Recap (Calendar until 2026-11-22). Team, for an admin, is an icon in the phone header beside

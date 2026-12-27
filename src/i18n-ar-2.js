@@ -215,7 +215,7 @@ register({
   "Status": "الحالة",
   "Edit": "تعديل",
   "No regular workdays logged for this period.": "لا أيام عمل عادية مسجّلة في هذه الفترة.",
-  "Average hours per day, by week": "متوسط الساعات اليومية حسب الأسبوع",
+  "Average hours per day, by year": "متوسط الساعات اليومية حسب السنة",
   "Average hours per day, by month": "متوسط الساعات اليومية حسب الشهر",
   "Leave": "إجازة",
   "Sick": "مرضية",
@@ -223,8 +223,6 @@ register({
   "Remote": "عن بُعد",
   "Trip": "مهمة",
   "No days logged this month yet.": "لم تُسجَّل أيام هذا الشهر بعد.",
-  "Nobody has clocked in yet": "لم يحضر أحد بعد",
-  "Names appear here as people start their day.": "تظهر الأسماء هنا مع وصول الزملاء.",
   "Done today": "انتهى الدوام",
   "Off": "عطلة",
   "Not logged today": "لا تسجيل اليوم",
@@ -331,8 +329,5 @@ register({
   "That shift is already closed.": "سُجّل الانصراف لهذا الدوام بالفعل.",
   "Tap again to clear": "اضغط مرة أخرى للمسح",
   "Up to date.": "كل شيء محدّث.",
-  "Couldn't load today": "تعذّر تحميل اليوم",
   "Reload the page to try again.": "أعد تحميل الصفحة للمحاولة مجددًا.",
-  "in now": "حاضر الآن",
-  "{n} in now": "الحاضرون الآن: {n}"
 });

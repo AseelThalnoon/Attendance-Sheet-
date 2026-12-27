@@ -45,7 +45,7 @@ const sandbox = { Date, Math, JSON, String, Number, isFinite, isNaN, parseFloat,
 vm.createContext(sandbox);
 vm.runInContext(code, sandbox);
 
-const { computeEntry, summarize, minutesToHoursStr, isScheduled, scheduleFor,
+const { computeEntry, clockMarks, summarize, minutesToHoursStr, isScheduled, scheduleFor,
         targetMinPerDay, dateToStr, todayStr, confirmLongShift, weekStartDow, settings } = sandbox;
 
 let pass = 0, fail = 0;
@@ -577,6 +577,20 @@ const entry = (o) => Object.assign({clockIn:"", clockOut:"", type:"regular", not
   }
   settings.lateOnlyIfShort = saved;
   delete settings.graceMin;
+}
+
+// ---------------------------------------------------------------- the Log's red times (2026-12-27)
+{
+  const red = (o) => { const m = clockMarks(entry(o)); return [m.afterStart, m.beforeEnd]; };
+  const d = "2026-08-10";
+  eq(red({date:d, clockIn:"08:00", clockOut:"16:00"}), [0, 0], "red times: exactly on Start and End is not red");
+  eq(red({date:d, clockIn:"09:00", clockOut:"17:00"}), [60, 0], "red times: a late In is red even with the hours made up");
+  eq(red({date:d, clockIn:"07:00", clockOut:"15:00"}), [0, 60], "red times: an early Out is red even with the hours made up");
+  eq(red({date:d, clockIn:"08:05"}), [5, 0], "red times: a late In is red while the day is still open");
+  eq(red({date:d, clockIn:"16:00", clockOut:"01:00"}), [480, 0], "red times: an Out past midnight is not before End");
+  eq(red({date:d, clockIn:"08:00", clockOut:"12:00", type:"halfleave"}), [0, 0], "red times: a half day may end early");
+  eq(red({date:d, clockIn:"11:00", clockOut:"12:00", type:"wfh"}), [0, 0], "red times: a remote day has no fixed hours");
+  eq(red({date:"2026-08-14", clockIn:"11:00", clockOut:"12:00"}), [0, 0], "red times: nor does a day off");
 }
 
 // ---------------------------------------------------------------- the activity log's schedule line (2026-11-18)

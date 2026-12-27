@@ -1816,7 +1816,7 @@
        Trends nests one level deeper than every other tab — its direct
        children are the two .sub-tab-panels, not the period-card and
        accordion-section that actually hold height — so the direct-child
-       selector alone missed them: opening "Weekly totals" in a short window
+       selector alone missed them: opening "Yearly totals" in a short window
        shrank the table's own box instead of the panel scrolling, clipping
        rows off the bottom underneath the fixed-height chart above it. */
     #tabContentCard > .tab-panel.active > *,
@@ -1833,7 +1833,7 @@
          drags the whole frame — and on a touchpad or phone that is also what
          triggers a stray pull-to-refresh. The panel owns its gesture. */
       overscroll-behavior:contain;
-      /* Match .table-wrap and .today-team-list, which already theme their bars.
+      /* Match .table-wrap and .coming-up-list, which already theme their bars.
          The main scroll surface being the one place with a default OS scrollbar
          made it look like a different application's window. */
       scrollbar-width:thin; scrollbar-color:var(--line) transparent;
@@ -2298,14 +2298,13 @@
   .tab-panel.overview-panel.is-first-run.active{
     display:flex; flex-direction:column; gap:var(--space-3);
   }
-  /* The clock is second by explicit order rather than by DOM position: the
-     roster sits above it in source (it belongs beside the portrait in the
-     data layout) and an admin whose team is already clocking in still gets a
-     populated roster here — real information, but not the thing this screen
+  /* The clock is second by explicit order rather than by DOM position: Coming
+     up sits above it in source (it belongs beside the portrait in the data
+     layout) and is real information here too, but not the thing this screen
      is for on day one. */
   .overview-panel.is-first-run > .first-run-card{order:1;}
   .overview-panel.is-first-run > .quick-clock{order:2;}
-  .overview-panel.is-first-run > .today-team{order:3;}
+  .overview-panel.is-first-run > .coming-up{order:3;}
   /* gap owns the rhythm once the panel is a flex column; the per-section
      margins would otherwise stack on top of it. */
   .overview-panel.is-first-run > section,
@@ -2358,25 +2357,22 @@
        no specificity, so this needs three to win regardless of source order. */
     .tab-panel.overview-panel.active{
       display:grid; gap:var(--space-3); margin-bottom:0;
-      /* Three equal columns, so the photo, Day Types and In today read as one
-         even row. The uneven split was there to give the roster room for
-         status pills like "Clocked in · 8:58 AM"; its rows now say only "In"
-         or "Done", and Day Types puts its legend under the ring, so neither
-         needs the extra width any more. */
+      /* Three equal columns, so the photo, Day Types and Coming up read as
+         one even row. */
       grid-template-columns:repeat(3, minmax(0,1fr));
       /* 150px, not the 210px this row used to floor at: inside the frame the
          row's job is to be as tall as the screen can spare, and 210 was enough
          to push a 720px window with two banners up over the edge. The cards in
          it degrade gracefully well below that — the portrait crops, the dial
-         has its own clamp, the roster scrolls in its own card. */
+         has its own clamp, Coming up scrolls in its own card. */
       grid-template-rows:auto minmax(150px,1fr) auto;
-      /* "In today" sits level with the photo and Day Types rather than
+      /* Coming up sits level with the photo and Day Types rather than
          running down beside the clock as well: a short list in a column the
          frame's full height was mostly empty card. The clock takes the
          width instead. */
       grid-template-areas:
         "stats    stats  stats"
-        "portrait format roster"
+        "portrait format coming"
         "clock    clock  clock";
       /* Whatever the frame has left after the header, any banner and the
          footer — the same "one screen" rule every other tab now follows. This
@@ -2395,7 +2391,7 @@
     .overview-panel .portrait-card{min-height:0;}
     .overview-panel > .portrait-card{grid-area:portrait;}
     .overview-panel > .format-card{grid-area:format;}
-    .overview-panel > .today-team{grid-area:roster;}
+    .overview-panel > .coming-up{grid-area:coming;}
     .overview-panel > .quick-clock{grid-area:clock;}
     .overview-panel > .stats-row{grid-area:stats;}
     /* The scroll-shadow covers on .tab-panel.active are --card, which is
@@ -2742,85 +2738,45 @@
   }
   .format-card.no-days .format-legend-wrap{display:none;}
 
-  /* The roster is the one panel whose content grows without bound, so it
-     scrolls inside itself rather than pushing the page past the fold. */
-  /* .card.today-team for the same reason as .card.format-card above: the
-     later, generic .card padding was winning over this one at equal
-     specificity, and every row here matters for how many names fit before
-     the list itself has to scroll. */
-  .card.today-team{display:flex; flex-direction:column; min-height:0; padding:16px 20px 16px;}
-  /* An author display: declaration outranks the UA sheet's [hidden] rule, so
-     without this the roster stayed on screen — empty, and auto-placed outside
-     the two-column grid — for every non-admin. */
-  .today-team[hidden]{display:none;}
-  .tt-head{display:flex; align-items:baseline; justify-content:space-between; gap:10px; margin-bottom:6px;}
-  .tt-head h2{margin:0; font-size:19px;}
-  .tt-count{font-size:11px; color:var(--muted-2); white-space:nowrap;}
-  .today-team-list{
-    display:flex; flex-direction:column; gap:2px;
+  /* Coming up scrolls inside itself rather than pushing the page past the
+     fold. .card.coming-up for the same reason as .card.format-card above: the
+     later, generic .card padding wins at equal specificity. */
+  .card.coming-up{display:flex; flex-direction:column; min-height:0; padding:16px 20px 16px;}
+  .coming-up h2{margin:0 0 6px; font-size:19px;}
+  .coming-up-list{
+    display:flex; flex-direction:column; list-style:none; margin:0; padding:0;
     flex:1 1 auto; min-height:0; overflow-y:auto; overscroll-behavior:contain;
     /* Gutter for the scrollbar, pulled back out again so rows still sit flush
        with the card's padding when there is nothing to scroll. */
     padding-inline-end:8px; margin-inline-end:-8px;
     scrollbar-width:thin; scrollbar-color:var(--line) transparent;
   }
-  .today-team-list::-webkit-scrollbar{width:6px;}
-  .today-team-list::-webkit-scrollbar-thumb{background:var(--line); border-radius:99px;}
-  .today-team-list::-webkit-scrollbar-track{background:transparent;}
-  .tt-row{
-    display:flex; align-items:center; gap:8px; padding:6px 0;
+  .coming-up-list::-webkit-scrollbar{width:6px;}
+  .coming-up-list::-webkit-scrollbar-thumb{background:var(--line); border-radius:99px;}
+  .coming-up-list::-webkit-scrollbar-track{background:transparent;}
+  .cu-row{
+    display:flex; align-items:center; gap:12px; padding:8px 0; flex-shrink:0;
     border-bottom:1px solid var(--line-soft);
   }
-  .tt-row:last-child{border-bottom:none;}
-  .tt-row .avatar{width:28px; height:28px; font-size:10px;}
-  /* "In" / "Done" beside the name, in place of the pill it replaced. Green
-     while the shift runs. */
-  .tt-when{flex-shrink:0; font-size:12px; color:var(--muted-2); white-space:nowrap; font-variant-numeric:tabular-nums;}
-  .tt-when.is-in{color:var(--positive);}
-  /* 72 -> 88: at the grid's own 1100px floor an ordinary name like "Omar
-     Haddad" or "Yousef Nabhan" sat just under the old floor and still lost
-     characters to its own ellipsis — the one thing this row is supposed to
-     protect (see the status pill's note below). 88px covers a 13-character
-     name without giving the pill noticeably less room; gap trimmed 11 -> 9px
-     on the same row to help pay for it. */
-  .tt-name{
-    flex:1 1 auto; min-width:88px; font-size:12.5px; font-weight:500;
-    overflow:hidden; text-overflow:ellipsis; white-space:nowrap;
+  .cu-row:last-child{border-bottom:none;}
+  /* The date as a leaf off a calendar: month over day. */
+  .cu-date{
+    display:flex; flex-direction:column; align-items:center; justify-content:center; flex-shrink:0;
+    width:42px; height:42px; border-radius:var(--radius-sm); background:var(--ink-50); line-height:1.15;
   }
-  /* .team-status is flex-shrink:0 everywhere else it's used (it names a real
-     state and shouldn't blur), but in this dense list the checkmark right
-     next to it already carries settled-vs-outstanding, so if anything has to
-     give it should be the pill's exact wording rather than the person's own
-     name — at the grid's narrow end an ordinary name like "Aseel Thalnoon"
-     was losing half its characters while "Clocked in" sat at full width. */
-  .tt-row .team-status{
-    flex:0 1 auto; min-width:0; overflow:hidden; text-overflow:ellipsis; white-space:nowrap;
-  }
-  /* The reference's check circle: filled ink when the day is settled, an open
-     ring while it is still outstanding. */
-  .tt-check{
-    width:22px; height:22px; border-radius:50%; flex-shrink:0;
-    display:flex; align-items:center; justify-content:center;
-    border:1.5px solid var(--line); color:transparent;
-  }
-  /* --card for the same reason as .head-action[aria-current] above: on #fff
-     every one of these rendered as a blank white disc in dark mode and the
-     tick that says this person has clocked out simply was not there. */
-  .tt-check.is-done{background:var(--ink); border-color:var(--ink); color:var(--card);}
-  .tt-check.is-in{background:var(--gold); border-color:var(--gold); color:var(--ink-on-gold);}
-  /* The roster's ordinary morning state, not an afterthought. It is a card in
-     a filled grid row, so "nobody yet" has to hold the row the way a list of
-     names would — one sentence pinned to the top left the rest of the card
-     reading as something that failed to load. Centred, with the line that says
-     what happens next, because on most mornings this is the state the card is
-     actually in. */
-  .tt-empty{
-    flex:1 1 auto; display:flex; flex-direction:column;
-    align-items:center; justify-content:center; gap:var(--space-1);
-    padding:var(--space-5) var(--space-3); margin:0; text-align:center;
-  }
-  .tt-empty-head{font-size:13px; font-weight:500; color:var(--ink); margin:0;}
-  .tt-empty-sub{font-size:12px; color:var(--muted); margin:0;}
+  .cu-month{font-size:10.5px; color:var(--muted); white-space:nowrap;}
+  .cu-day{font-size:15px; font-weight:700; color:var(--ink); font-variant-numeric:tabular-nums;}
+  .cu-text{flex:1 1 auto; min-width:0; overflow:hidden; display:flex; flex-direction:column;}
+  .cu-title{line-height:1.6; font-size:13px; font-weight:600; color:var(--ink); overflow:hidden; text-overflow:ellipsis; white-space:nowrap;}
+  /* Every part carries its own dot, and the row is pulled back by a dot's
+     width so .cu-text clips the first one on each line: a part that wraps
+     never starts its line with a separator. */
+  .cu-sub{display:flex; flex-wrap:wrap; margin-inline-start:-14px; font-size:12px; line-height:1.5; color:var(--muted);}
+  .cu-sub span{position:relative; padding-inline-start:14px;}
+  .cu-sub span::before{content:"·"; position:absolute; inset-inline-start:0; width:14px; text-align:center;}
+  .cu-when{flex-shrink:0; font-size:12px; color:var(--muted); white-space:nowrap; font-variant-numeric:tabular-nums;}
+  .cu-when.is-now{color:var(--positive); font-weight:600;}
+  .cu-empty{margin:auto; padding:var(--space-4) 0; font-size:13px; color:var(--muted);}
 
   /* ---------- The four figures' meters ----------
      Every Overview figure ends the same way: a 6px bar along the card's
@@ -3766,8 +3722,8 @@
     background:var(--ink-50); cursor:default;
   }
   .schedule-form:disabled .daypicker label{cursor:default;}
-  #settingsConsole.schedule-locked #csec-hours .settings-data-actions,
-  #settingsConsole.schedule-locked #csec-hours .period-del,
+  #settingsConsole:is(.schedule-locked, .schedule-own-times) #csec-hours .settings-data-actions,
+  #settingsConsole:is(.schedule-locked, .schedule-own-times) #csec-hours .period-del,
   #settingsConsole.schedule-locked #csec-hours .settings-warn,
   #settingsConsole.schedule-locked .console-commit-group{display:none !important;}
   /* Settings' heading is for screen readers; with no line under it either,
@@ -3775,7 +3731,7 @@
   #tab-settings .console-head:has(> #settingsForLabel[hidden]){margin:0;}
   #tab-admin .console-head{margin:0;}
   /* Admin > People: the sign-up switch, then its warning, then the list. */
-  #signupList{margin-bottom:var(--space-4);}
+  #signupList, #scheduleEditList{margin-bottom:var(--space-4);}
   #signupList + .settings-warn{margin-top:calc(-1 * var(--space-2));}
   /* Admin > Announcement: whether the banner is up, said in words, with the
      way to take it down beside it. */
@@ -4124,7 +4080,6 @@
      accessibility tree too and the date is announced once, not twice. */
   .cell-weekday, .cell-date-compact{display:none;}
   .muted-inline{color:var(--muted); font-weight:400; font-size:11px;}
-  .spark-holder{display:inline-block; line-height:0;}
 
   /* Severity used to live here too (background/border-color per class, on
      top of the warn palette every other notice shared) -- it now lives only
@@ -4886,7 +4841,7 @@
      records — the separation comes from type and space, which is the whole
      reason this reads as calm at four rows a screen instead of one.
 
-     Four tables share this (Log, Weekly and Monthly totals, flagged days), so
+     Four tables share this (Log, Trends by month and by year, flagged days), so
      the placement is driven by what a cell IS rather than by which column it
      happens to be. Each row builder tags its cells:
 
@@ -5072,7 +5027,7 @@
     }
     .table-wrap.mobile-rows tr.log-more-row td{width:100%; text-align:center; white-space:normal;}
   }
-  /* The three data tables behind an accordion — Weekly totals, Monthly totals,
+  /* The three data tables behind an accordion — Monthly totals, Yearly totals,
      Shortfall by month — open on arrival rather than collapsed.
      Collapsed, Trends ended in 234px of empty canvas at 1440x900 and Shortfall
      in 165px, with the numbers those tabs exist for one click away and no sign
@@ -5092,6 +5047,18 @@
   .period-card-head{display:flex; justify-content:space-between; align-items:baseline; flex-wrap:wrap; gap:8px; margin-bottom:14px;}
   .period-title{font-family:var(--font-display); font-size:17px; color:var(--ink); margin:0; font-weight:700; letter-spacing:-.02em;}
   .period-meta{font-size:11.5px; color:var(--muted);}
+  .trend-option{
+    display:inline-flex; align-items:center; align-self:flex-start; gap:8px; min-height:44px; margin:-10px 0 4px;
+    font-size:13px; font-weight:500; letter-spacing:0; text-transform:none; color:var(--ink); cursor:pointer;
+  }
+  /* The average is the figure in Trends' tables, as it is on a phone. */
+  #monthlyBody td.c-figure, #yearlyBody td.c-figure{font-weight:700; color:var(--ink);}
+  .trend-times{display:flex; flex-wrap:wrap; gap:4px 20px; margin:-6px 0 14px; font-size:13px; color:var(--muted);}
+  .trend-times[hidden]{display:none;}
+  .trend-times b{margin-inline-start:4px; font-weight:700; color:var(--ink); font-variant-numeric:tabular-nums;}
+  .trend-bar{display:flex; flex-wrap:wrap; align-items:center; column-gap:28px;}
+  .trend-bar .trend-times{margin:-10px 0 4px;}
+  .trend-option input{width:18px; height:18px; margin:0; accent-color:var(--ink); cursor:pointer;}
   .period-figures{display:flex; gap:24px; flex-wrap:wrap; margin-bottom:14px;}
   .period-figure .label{font-size:11px; text-transform:uppercase; letter-spacing:.08em; color:var(--muted);}
   .period-figure .value{font-family:var(--font-num); font-weight:700; font-size:24px; font-variant-numeric:tabular-nums; margin-top:2px; letter-spacing:-.005em;}
@@ -5144,12 +5111,6 @@
   .bar-label{font-family:var(--font-num); font-size:11px; fill:var(--muted);}
   .bar-value{font-family:var(--font-num); font-size:11px; fill:var(--ink); font-variant-numeric:tabular-nums; font-weight:700;}
   .bar-value.bar-empty{fill:var(--muted-2); font-weight:400;}
-  /* Bars grow up from the baseline instead of just appearing — the sparkline
-     is re-rendered from scratch on every filter change, so these are always
-     freshly-inserted elements and the animation retriggers naturally. Used by
-     .spark-rect below; the bar chart it was written for went with the Year
-     over Year card. */
-  @keyframes barGrow{from{transform:scaleY(0);} to{transform:scaleY(1);}}
   .bar-value{animation:fadeIn .35s var(--ease-soft) both;}
   /* Opacity-only: rotated axis labels carry their own SVG rotate() transform
      attribute, and a CSS transform (as fadeIn uses) would override it. */
@@ -5157,6 +5118,9 @@
   @keyframes barLabelIn{from{opacity:0;} to{opacity:1;}}
   .chart-legend{display:flex; gap:16px; flex-wrap:wrap; margin-top:10px; font-size:11px; color:var(--muted);}
   .chart-legend span{display:inline-flex; align-items:center; gap:6px;}
+  /* The two rules above outrank the browser's own [hidden], so the entries
+     syncChartLegend() hides stayed on screen. */
+  .chart-legend[hidden], .chart-legend span[hidden]{display:none;}
   /* 2px is deliberately off the rounded scale. This is a 10px square; the
      scale starts at 8px, which on a box this small is very nearly a circle —
      and a round swatch reads as a status dot, which is a different thing in
@@ -5173,7 +5137,6 @@
      graphics), so the legend key has to match what's actually on screen,
      not a lighter, non-compliant stand-in for it. */
   .swatch.target{width:14px; height:0; border-top:2px dashed var(--gold-deep);}
-  .swatch.line{width:14px; height:2px; border-radius:var(--radius-pill); background:var(--ink-600);}
 
   /* ---------- Trend chart (line/area) ---------- */
   /* Drawn in with pathLength="1" set in markup, so stroke-dasharray/offset
@@ -5207,10 +5170,6 @@
     fill:#fff; font-size:12px; font-weight:900; font-family:var(--font-num);
     font-variant-numeric:tabular-nums;
   }
-
-  /* ---------- Sparkline (compact per-week trend) ---------- */
-  .sparkline{vertical-align:middle;}
-  .spark-rect{transform-box:fill-box; transform-origin:bottom; animation:barGrow .4s var(--ease-soft) both;}
 
   footer.ledger-foot{
     max-width:1280px; margin:0 auto; padding:14px 32px 16px;
@@ -5643,7 +5602,7 @@
   /* ---------- Arrival ----------
      The screen assembles in reading order, which is also the order the form
      gets filled in. Every keyframe below already existed for something else --
-     barGrow draws the Punctuality bars, trendDotIn pops the chart dots, fadeIn
+     trendDotIn pops the chart dots, fadeIn
      is the app's general arrival -- so this is one motion vocabulary pointed at
      a new screen rather than a second one invented for it.
 
@@ -5952,8 +5911,7 @@
      display:flex above beats it and the menu closes in the DOM while staying
      on the screen — the three dots opened a menu that then could not be
      dismissed by any means. This stylesheet already documents the same trap
-     for .qc-btn, .notif-head .btn, .today-team and .entry-modal;
-     .row-menu made it six. */
+     for .qc-btn, .notif-head .btn and .entry-modal. */
   .row-menu[hidden]{display:none;}
   /* Whose actions these are. The menu can open above the row it belongs to
      when the row sits low in a long roster, so the anchor alone does not
@@ -6337,7 +6295,7 @@
   }
 
   /* ---------- Team activity sidebar ----------
-     Same job as Overview's "In today" panel — a live read on the team — but
+     A live read on the team, on the one tab only an admin has;
      a different question: not who's in right now, but who did what most
      recently. Built from the same per-month entries fetch renderTeam() already
      makes (entries.updated_at, added to that query), not a second network
@@ -7290,7 +7248,7 @@
      the number, and the bottom bar, whose width is what
      sets their size (see .bn-item span). */
   @media (max-width:760px){
-    .format-period, .tt-count, .on-target,
+    .format-period, .cu-when, .on-target,
     .stat-detail, .team-per, .team-daycount, .activity-row-time, .activity-row-desc,
     .console-nav-desc, .qc-date, .filter-count, .period-meta, .push-device-since,
     .notif-item-meta, .away-week-range,
@@ -7613,7 +7571,7 @@
       <span>Recap</span>
     </button>
     <!-- No Shortfall here. It is a view inside Trends now (the third sub-tab,
-         next to Weekly and Monthly): both are charts of the same hours over
+         next to Monthly and Yearly): both are charts of the same hours over
          time, and as a destination of its own it was the sixth item in a
          phone bar that also has to hold the clock. -->
     <button type="button" class="rail-item" data-rail-tab="team" id="railTeamBtn" style="display:none;">
@@ -7955,16 +7913,12 @@
     </div>
   </section>
 
-  <!-- Who is in today. Everyone sees this: an admin reads entries/profiles
-       directly, and a non-admin goes through list_today_presence(), the
-       SECURITY DEFINER function added for exactly this panel so it did not
-       need a wider grant on either table. -->
-  <section class="card today-team" id="todayTeamCard" hidden>
-    <div class="tt-head">
-      <h2>In today</h2>
-      <span class="tt-count" id="todayTeamCount"></span>
-    </div>
-    <div class="today-team-list" id="todayTeamList"></div>
+  <!-- What is ahead for the person on screen: days off, leave and trips on
+       the record, Ramadan. It was "In today", who had clocked in, until
+       people minded being watched (owner, 2026-12-27). renderComingUp(). -->
+  <section class="card coming-up" id="comingUpCard" aria-labelledby="comingUpHead">
+    <h2 id="comingUpHead">Coming up</h2>
+    <ul class="coming-up-list" id="comingUpList"></ul>
   </section>
 
   <!-- Every day type logged this month, not just the worked ones — a month
@@ -8076,8 +8030,8 @@
     </div>
 
     <div class="sub-tabs" id="trendsSubTabs" style="display:none;">
-      <button type="button" class="sub-tab-btn" data-subtab="weekly">Weekly</button>
       <button type="button" class="sub-tab-btn active" data-subtab="monthly">Monthly</button>
+      <button type="button" class="sub-tab-btn" data-subtab="yearly">Yearly</button>
       <!-- Not a .sub-tab-panel of its own: it opens the Shortfall panel
            (#tab-punctuality), which keeps its period bar, its first-run card
            and its renderer. See the .sub-tab-btn handler in app.js. -->
@@ -8201,55 +8155,18 @@
            it stop being true. -->
       <section class="first-run-card" id="trendsFirstRun" hidden>
         <div class="first-run-empty"><button type="button" class="first-run-add" title="Log a day by hand" aria-label="Log a day by hand"><svg width="52" height="52" viewBox="0 0 48 48" fill="none" aria-hidden="true"><circle cx="24" cy="24" r="18" stroke="currentColor" stroke-width="2.5" stroke-dasharray="3 5.5" stroke-linecap="round"/><path d="M24 16v16M16 24h16" stroke="var(--gold-deep)" stroke-width="2.6" stroke-linecap="round"/></svg></button>
-          <p class="first-run-title">Your weeks take shape here</p>
-          <p class="first-run-sub">Clock out at the end of a day and this charts what you actually worked against your daily target — week by week, then month by month.</p>
+          <p class="first-run-title">Your months take shape here</p>
+          <p class="first-run-sub">Clock out at the end of a day and this charts what you actually worked against your daily target — month by month, then year by year.</p>
         </div>
       </section>
-      <div class="sub-tab-panel" id="subtab-weekly">
-        <div class="period-card">
-          <div class="period-card-head">
-            <h3 class="period-title display">Average Hours / Day by Week</h3>
-            <span class="period-meta" id="weeklyChartMeta"></span>
-          </div>
-          <div class="chart-holder" id="weeklyChart"></div>
-          <div class="chart-legend">
-            <span><i class="swatch line"></i>Avg / Day</span>
-            <span data-legend="met"><i class="swatch" style="background:var(--positive)"></i>Met target</span>
-            <span data-legend="under"><i class="swatch" style="background:var(--negative)"></i>Below target</span>
-            <span><i class="swatch target"></i>Daily target</span>
-          </div>
-        </div>
-        <div class="accordion-section open" data-section="weekly-table">
-          <button type="button" class="accordion-head">
-            <span>Weekly totals</span>
-            <svg class="accordion-chevron" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M6 9l6 6 6-6"/></svg>
-          </button>
-          <div class="accordion-body">
-            <div class="table-wrap mobile-rows">
-              <table>
-                <thead>
-                  <tr>
-                    <th>Week</th><th class="num">Days</th><th class="num">Total</th>
-                    <th class="num">Avg / Day</th><th class="num">Diff</th><th>Days worked</th>
-                  </tr>
-                </thead>
-                <tbody id="weeklyBody"></tbody>
-              </table>
-            </div>
-            <div class="empty-state" id="weeklyEmpty" style="display:none;"></div>
-          </div>
-        </div>
-      </div>
-
       <div class="sub-tab-panel active" id="subtab-monthly">
         <div class="period-card">
           <div class="period-card-head">
-            <h3 class="period-title display">Average Hours / Day by Month</h3>
-            <span class="period-meta" id="monthlyChartMeta"></span>
+            <h3 class="period-title display">Average hours a day</h3>
           </div>
+          <p class="trend-times" id="monthlyTimes" hidden></p>
           <div class="chart-holder" id="monthlyChart"></div>
           <div class="chart-legend">
-            <span><i class="swatch line"></i>Avg / Day</span>
             <span data-legend="met"><i class="swatch" style="background:var(--positive)"></i>Met target</span>
             <span data-legend="under"><i class="swatch" style="background:var(--negative)"></i>Below target</span>
             <span><i class="swatch target"></i>Daily target</span>
@@ -8257,7 +8174,7 @@
         </div>
         <div class="accordion-section open" data-section="monthly-table">
           <button type="button" class="accordion-head">
-            <span>Monthly totals</span>
+            <span>Month by month</span>
             <svg class="accordion-chevron" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M6 9l6 6 6-6"/></svg>
           </button>
           <div class="accordion-body">
@@ -8265,14 +8182,57 @@
               <table>
                 <thead>
                   <tr>
-                    <th>Month</th><th class="num">Days</th><th class="num">Total</th>
-                    <th class="num">Avg / Day</th><th class="num">Target</th><th class="num">Diff</th>
+                    <th>Month</th><th class="num">Avg / Day</th>
+                    <th class="num">Typical In – Out</th><th class="num">Overtime</th>
                   </tr>
                 </thead>
                 <tbody id="monthlyBody"></tbody>
               </table>
             </div>
             <div class="empty-state" id="monthlyEmpty" style="display:none;">No entries yet.</div>
+          </div>
+        </div>
+      </div>
+
+      <!-- Every year on the record, side by side: no period bar, since the
+           whole point is to see one year against the others. -->
+      <div class="sub-tab-panel" id="subtab-yearly">
+        <div class="period-card">
+          <div class="period-card-head">
+            <h3 class="period-title display">Average hours a day</h3>
+          </div>
+          <!-- Ramadan's shorter days pull a year's average down. Off leaves
+               them out of the chart and the table (renderYearly). -->
+          <div class="trend-bar">
+            <p class="trend-times" id="yearlyTimes" hidden></p>
+            <label class="trend-option" for="yearlyRamadan"><input type="checkbox" id="yearlyRamadan" checked> Include Ramadan</label>
+          </div>
+          <p class="settings-hint" id="yearlyRamadanHint" style="margin:0 0 var(--space-3);" aria-live="polite" hidden></p>
+          <div class="chart-holder" id="yearlyChart"></div>
+          <div class="chart-legend">
+            <span data-legend="met"><i class="swatch" style="background:var(--positive)"></i>Met target</span>
+            <span data-legend="under"><i class="swatch" style="background:var(--negative)"></i>Below target</span>
+            <span><i class="swatch target"></i>Daily target</span>
+          </div>
+        </div>
+        <div class="accordion-section open" data-section="yearly-table">
+          <button type="button" class="accordion-head">
+            <span>Year by year</span>
+            <svg class="accordion-chevron" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M6 9l6 6 6-6"/></svg>
+          </button>
+          <div class="accordion-body">
+            <div class="table-wrap mobile-rows">
+              <table>
+                <thead>
+                  <tr>
+                    <th>Year</th><th class="num">Avg / Day</th>
+                    <th class="num">Typical In – Out</th><th class="num">Overtime</th>
+                  </tr>
+                </thead>
+                <tbody id="yearlyBody"></tbody>
+              </table>
+            </div>
+            <div class="empty-state" id="yearlyEmpty" style="display:none;">No entries yet.</div>
           </div>
         </div>
       </div>
@@ -8348,7 +8308,7 @@
               <thead>
                 <tr>
                   <th>Date</th><th>Day</th>
-                  <th class="num">Worked</th><th class="num">Target</th><th class="num">Short By</th>
+                  <th class="num">Worked</th><th class="num">Short By</th>
                   <th>Note</th><th><span class="sr-only">Actions</span></th>
                 </tr>
               </thead>
@@ -8621,12 +8581,13 @@
         <div class="console-section-head">
           <h3>Schedule</h3>
           <p>Your week and your hours.</p>
-          <!-- Schedules are set by admins (20261118090000). For anyone else
-               the form is shown read-only and this says why; the database
-               refuses the write either way. refreshSettingsPanel() decides. -->
+          <!-- What someone who isn't an admin may change: their Start, End and
+               leave days while the admin allows it, otherwise nothing. The
+               database decides either way (20261227175138);
+               paintScheduleAccess() shows it. -->
           <p class="schedule-lock-note" id="scheduleLockNote" hidden>
             <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="4.5" y="10.5" width="15" height="10" rx="2"/><path d="M8 10.5V7a4 4 0 0 1 8 0v3.5"/></svg>
-            <span>Set by your admin. Ask them if something needs changing.</span>
+            <span id="scheduleLockText">Set by your admin. Ask them if something needs changing.</span>
           </p>
           <!-- Whose schedule this is: the Team Schedule (Admin > Team
                Schedule) everyone works to, or one of their own an admin gave
@@ -8642,10 +8603,10 @@
         </div>
         <fieldset class="schedule-form" id="scheduleForm">
           <legend class="visually-hidden">Your schedule</legend>
-          <div style="margin-bottom:var(--space-3);">
+          <fieldset class="schedule-form" data-admin-only style="margin-bottom:var(--space-3);">
             <label id="dayPickerLabel">Workdays</label>
             <div class="daypicker" id="dayPicker" role="group" aria-labelledby="dayPickerLabel"></div>
-          </div>
+          </fieldset>
           <!-- The day's hours are Start to End: worked time is clock-out minus
                clock-in with no break taken off, so a separate "hours a day"
                could only ever disagree with these two. #sHoursNote says what
@@ -8679,7 +8640,7 @@
                late or early, however it started; a short day marks any minute
                after Start or before End. There is no grace period and no
                switch: both were removed on 2026-11-18. -->
-          <p class="settings-hint" id="sLateNote">Make your hours and you&rsquo;re never marked late or early.</p>
+          <p class="settings-hint" id="sLateNote">Make your hours and you&rsquo;re never counted late or early.</p>
 
           <div class="form-grid single-field settings-group-gap">
             <div>
@@ -8690,7 +8651,7 @@
 
           <p class="console-subhead settings-group-gap">Ramadan &amp; shorter days</p>
           <div class="periods-section" style="margin-top:0; padding-top:0; border-top:none;">
-            <div id="periodsList"></div>
+            <fieldset class="schedule-form" data-admin-only aria-label="Ramadan and shorter days"><div id="periodsList"></div></fieldset>
             <div class="settings-data-actions" style="margin-top:var(--space-2);">
               <button type="button" class="btn ghost small" id="addRamadanBtn">+ Ramadan</button>
               <button type="button" class="btn ghost small" id="addPeriodBtn">+ Other Dates</button>
@@ -9172,6 +9133,18 @@
              End with the daily target under them, leave days, then Ramadan
              & shorter days. No grace period and no daily-target field: the
              hours are Start to End, and a short day marks any minute late. -->
+        <!-- A switch like Open sign-up: it saves the moment it moves and is
+             not part of the form's Save below. Hidden until the database has
+             the column (loadAppSettings). -->
+        <div class="setting-list" id="scheduleEditList" hidden>
+          <label class="setting-row" for="setScheduleEdit">
+            <span class="setting-row-text">
+              <strong>People can edit their own times</strong>
+              <em>Start, End and leave days. Workdays and Ramadan stay with admins.</em>
+            </span>
+            <input type="checkbox" class="switch" role="switch" id="setScheduleEdit">
+          </label>
+        </div>
         <div class="defaults-form">
       <div style="margin-bottom:var(--space-3);">
         <label id="defaultsDaysLabel">Workdays</label>
@@ -9724,6 +9697,6 @@
      `node tools/stamp-release.mjs` moves it here and in sw.js together, a test
      fails until that has been run, and the published copy gets a label of its
      own from the build. -->
-<script type="module" src="app.js?v=v79"></script>
+<script type="module" src="app.js?v=v80"></script>
 </body>
 </html>

@@ -100,7 +100,7 @@ const ENTRIES=[
   {id:"h1",user_id:UID,date:"2026-08-16",clock_in:"08:00",clock_out:"16:30",type:"regular",note:""},
   {id:"h2",user_id:UID,date:"2026-08-17",clock_in:"08:00",clock_out:"12:00",type:"halfleave",note:""},
   {id:"h3",user_id:UID,date:"2026-08-18",clock_in:"08:00",clock_out:"15:45",type:"regular",note:""},
-  {id:"h4",user_id:UID,date:"2026-08-19",clock_in:"08:00",clock_out:"16:00",type:"regular",note:""}];
+  {id:"h4",user_id:UID,date:"2026-08-19",clock_in:"08:20",clock_out:"16:20",type:"regular",note:""}];
 const PROFILE={id:UID,email:"half@example.com",full_name:"Half Day",role:"admin"};
 const SETTINGS={workDays:[0,1,2,3,4],standardIn:"08:00",standardOut:"16:00",targetMin:480};
 function result(t,k){
@@ -381,7 +381,7 @@ function ok(cond, name, detail){
   // ---------------------------------------------------------------- half days in every average
   // A half-day leave counts as half a day wherever the app shows hours per
   // day, so no screen puts an average under target beside a positive bank:
-  // Overview, Trends (weekly and monthly), Team (each row and the team tile)
+  // Overview, Trends (monthly and yearly), Team (each row and the team tile)
   // and the printed report. Same four days everywhere: 8h 4m against 8h.
   {
     const ctx = await browser.newContext({viewport: {width: 1440, height: 900}});
@@ -411,26 +411,40 @@ function ok(cond, name, detail){
     const trends = await page.evaluate(async () => {
       const col = (id, label) => Array.from(document.querySelectorAll("#" + id + " td[data-label='" + label + "']"))
         .map(td => td.textContent.replace(label, "").trim()).filter(t => t !== "—");
-      const cells = id => ({avg: col(id, "Avg / Day"), days: col(id, "Days"), total: col(id, "Total"),
-        diff: col(id, "Diff")});
+      const cells = id => ({avg: col(id, "Avg / Day"), diff: col(id, "Overtime"),
+        heads: Array.from(document.getElementById(id).closest("table").querySelectorAll("th")).map(th => th.textContent).join(", ")});
       document.querySelector('.tab-btn[data-tab="trends"]').click();
-      document.querySelector('.sub-tab-btn[data-subtab="weekly"]').click();
+      document.querySelector('.sub-tab-btn[data-subtab="yearly"]').click();
       await new Promise(r => setTimeout(r, 300));
-      const weekly = cells("weeklyBody");
+      const yearly = cells("yearlyBody");
+      yearly.key = document.querySelector("#subtab-yearly .chart-legend").innerText.replace(/\s*\n\s*/g, ", ").trim();
       document.querySelector('.sub-tab-btn[data-subtab="monthly"]').click();
       await new Promise(r => setTimeout(r, 300));
-      return {weekly, monthly: cells("monthlyBody")};
+      return {yearly, monthly: cells("monthlyBody")};
     });
-    ok(trends.weekly.avg.length === 1 && trends.weekly.avg[0] === "8h 4m",
-      "half day: the Weekly table's Avg / Day is 8h 4m", JSON.stringify(trends));
+    ok(trends.yearly.avg.length === 1 && trends.yearly.avg[0] === "8h 4m",
+      "half day: the Yearly table's Avg / Day is 8h 4m", JSON.stringify(trends));
     ok(trends.monthly.avg.length === 1 && trends.monthly.avg[0] === "8h 4m",
       "half day: the Monthly table's Avg / Day is 8h 4m", JSON.stringify(trends));
-    // Days x Avg / Day = Total, in the row itself: 3.5 x 8h 4m = 28h 15m.
-    ok(trends.weekly.days[0] === "3.5" && trends.weekly.total[0] === "28h 15m" &&
-       trends.monthly.days[0] === "3.5" && trends.monthly.total[0] === "28h 15m",
-      "half day: both Trends tables count the days as 3.5, so Days x Avg / Day is the Total", JSON.stringify(trends));
-    ok(trends.weekly.diff[0] === "+15m" && trends.monthly.diff[0] === "+15m",
+    ok(trends.yearly.key === "Met target, Daily target", "the chart's key leaves out a colour the chart did not draw", JSON.stringify(trends.yearly.key));
+    // Four columns, not six (owner, 2026-12-27: "make it simple", without
+    // Total and Target).
+    ok(trends.yearly.heads === "Year, Avg / Day, Typical In – Out, Overtime" &&
+       trends.monthly.heads === "Month, Avg / Day, Typical In – Out, Overtime",
+      "Trends' tables hold the average, the usual times and the overtime, and nothing else", JSON.stringify(trends));
+    ok(trends.yearly.diff[0] === "+15m" && trends.monthly.diff[0] === "+15m",
       "one format: Trends writes the bank as +15m, as Overview does, not +0h 15m", JSON.stringify(trends));
+
+    // Red in the Log is the clock against the schedule, made-up hours or not:
+    // 08:20-16:20 is a full day with a red In; 15:45 is a red Out.
+    const red = await page.evaluate(async () => {
+      document.querySelector('.tab-btn[data-tab="log"]').click();
+      await new Promise(r => setTimeout(r, 400));
+      return Array.from(document.querySelectorAll("#logBody .late-cell")).map(s =>
+        [s.closest("tr").getAttribute("data-entry-id"), s.closest("td").getAttribute("data-label"), s.title].join(" "));
+    });
+    ok(JSON.stringify(red.sort()) === JSON.stringify(["h3 Out 15m before end", "h4 In 20m after start"]),
+      "the Log paints In after Start and Out before End red, and nothing else", JSON.stringify(red));
 
     await page.evaluate(() => document.querySelector('.tab-btn[data-tab="team"]').click());
     await page.waitForTimeout(800);
@@ -489,15 +503,14 @@ function ok(cond, name, detail){
       return {
         over: pill("h1"), under: pill("h3"),
         overviewLabel: document.getElementById("monthAvg").closest(".stat-card").querySelector(".stat-label").textContent.trim(),
-        legends: Array.from(document.querySelectorAll(".swatch.line")).map(s => s.parentElement.textContent.trim()),
         headers: Array.from(document.querySelectorAll("th")).map(th => th.textContent.trim()).filter(t => /avg/i.test(t))
       };
     });
     ok(named.over === "+30m" && named.under === "-15m",
       "one format: the Log's day pills read +30m and -15m", JSON.stringify(named));
-    ok(named.overviewLabel === "Avg / Day" && named.legends.every(t => t === "Avg / Day") &&
+    ok(named.overviewLabel === "Avg / Day" &&
        named.headers.length >= 2 && named.headers.every(t => t === "Avg / Day"),
-      "one name: Overview, the chart legends and the table headers all say Avg / Day", JSON.stringify(named));
+      "one name: Overview and the table headers all say Avg / Day", JSON.stringify(named));
     ok(errors.length === 0, "half day: no script errors", errors.join(" | "));
     await ctx.close();
   }
