@@ -349,7 +349,10 @@ const day = (date, start, len, extra) => Object.assign({
       await p.click('[data-recap-mode="month"]');
       await settle(p, 300);
 
-      // See all: Shortfall, on the same month.
+      // See all: Shortfall, on the same month. A finished one: this month has
+      // too few short days for the link until it is well under way.
+      await p.click("#recapPrevBtn");
+      await settle(p, 300);
       const seeAll = await p.$("[data-recap-shortfall]");
       if(seeAll){
         const mk = await seeAll.getAttribute("data-recap-shortfall");

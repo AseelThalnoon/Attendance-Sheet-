@@ -73,6 +73,10 @@ var DEFAULT_SETTINGS = {
   annualLeaveDays:21
 };
 
+// The most unused annual leave, in days, that moves to the next year (the
+// team's policy; see src/leave.js).
+var LEAVE_CARRY_MAX = 5;
+
 // VAPID public keys are meant to be public — the private half never leaves
 // the send-push Edge Function's own secrets. This one is paired with
 // whatever VAPID_PRIVATE_KEY is set as that function's secret; the two
@@ -89,5 +93,5 @@ export {
   DAY_NAMES, DAY_FULL, TYPE_LABELS, typeLabel,
   EXCUSED_TYPES, HALF_TYPES, WORKED_TYPES, countsAsWorked, NO_TARGET_TYPES,
   DISMISS_KEY,
-  DEFAULT_SETTINGS, VAPID_PUBLIC_KEY, REMINDER_GRACE_MIN
+  DEFAULT_SETTINGS, VAPID_PUBLIC_KEY, REMINDER_GRACE_MIN, LEAVE_CARRY_MAX
 };

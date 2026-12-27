@@ -192,6 +192,7 @@ register({
   "Hours done at {t}": "يكتمل الدوام {t}",
   "Over by {n}d": "تجاوز الرصيد: {n|day}",
   "{n}d": "{n|day}",
+  "{n} of {n2} used · {n3} from {n4}": "استُخدم {n} من {n2} · منها {n3} من {n4}",
   "{n} of {n2} used this year": "استُخدم {n} من {n2} هذا العام",
   "{n} of {n2} days of leave used this year": "أيام الإجازة المستخدمة هذا العام: {n} من {n2}",
   "Still clocked in": "لم يُسجَّل الانصراف بعد",

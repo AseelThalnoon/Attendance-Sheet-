@@ -699,7 +699,14 @@ function ok(cond, name, detail){
 
   ok(errors.length === 0, "app boots with no uncaught errors", errors.join(" | "));
   {
-    const rows = await page.evaluate(() => document.querySelectorAll("#logBody tr").length);
+    // The month of ten days ago: a month that starts on a Friday is empty at first.
+    const rows = await page.evaluate(() => {
+      const d = new Date(); d.setDate(d.getDate() - 10);
+      const sel = document.getElementById("logPeriodSelect");
+      sel.value = d.getFullYear() + "-" + String(d.getMonth() + 1).padStart(2, "0");
+      sel.dispatchEvent(new Event("change", { bubbles: true }));
+      return document.querySelectorAll("#logBody tr").length;
+    });
     ok(rows > 0, "app renders a populated log end to end", `log rows = ${rows}`);
   }
 
@@ -813,6 +820,11 @@ function ok(cond, name, detail){
   {
     const charts = await page.evaluate(() => {
       document.querySelector('.tab-btn[data-tab="trends"]').click();
+      // The year of ten days ago: in January's first days the new one is empty.
+      const y = new Date(); y.setDate(y.getDate() - 10);
+      const sel = document.getElementById("monthlyYearSelect");
+      sel.value = String(y.getFullYear());
+      sel.dispatchEvent(new Event("change", { bubbles: true }));
       return [...document.querySelectorAll(".chart-holder svg")].map(s => ({
         labelledby: !!s.getAttribute("aria-labelledby"),
         title: !!s.querySelector(":scope > title"),

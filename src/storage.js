@@ -13,7 +13,7 @@
 // total: every branch ends in a value, so it cannot hand back a half-valid
 // object, and a field it does not recognise falls back to the default rather
 // than to undefined.
-import { DEFAULT_SETTINGS } from "./constants.js";
+import { DEFAULT_SETTINGS, LEAVE_CARRY_MAX } from "./constants.js";
 
 function safeGet(key){
   try{ return localStorage.getItem(key); }catch(err){ return null; }
@@ -55,6 +55,15 @@ function normalizeSettings(raw){
 
   var lv = Number(out.annualLeaveDays);
   out.annualLeaveDays = (isFinite(lv) && lv >= 0 && lv <= 365) ? lv : DEFAULT_SETTINGS.annualLeaveDays;
+
+  // Leave carried into a year, {"2027": 5}. Whole or half days, never past
+  // the policy's limit; the key is left off when there is none.
+  var carry = {};
+  Object.keys(Object(out.leaveCarry)).forEach(function(y){
+    var n = Number(out.leaveCarry[y]);
+    if(/^\d{4}$/.test(y) && isFinite(n) && n >= 0) carry[y] = Math.min(LEAVE_CARRY_MAX, Math.round(n * 2) / 2);
+  });
+  if(Object.keys(carry).length) out.leaveCarry = carry; else delete out.leaveCarry;
 
   // No longer settings: late is judged on the hours, always, and a short day
   // marks any minute late or early (no grace period). Dropped so old saved

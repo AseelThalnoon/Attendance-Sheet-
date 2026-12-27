@@ -497,12 +497,13 @@ async function run(){
 
   // ---- Trends > Yearly with and without Ramadan ---------------------------
   // The schedule's own dates decide: 2026's begin on 19 February here. 2025
-  // has none, so nothing of it is left out and the page says so.
+  // has none, so nothing of it is left out and the page says so. The clock
+  // stays in 2026 with them: from January the year chosen would be 2027.
   {
     const me = D.profile(1);
     const day = (id, date, out) => ({ id, user_id: me.id, date, type: "regular", clock_in: "08:00:00", clock_out: out,
       note: "", created_at: date + "T08:00:00Z", updated_at: date + "T08:00:00Z" });
-    const h = await boot({ meId: me.id, seed: { profiles: [me],
+    const h = await boot({ meId: me.id, beforeLoad: ({ page }) => page.clock.setFixedTime(new Date(2026, 11, 27, 10)), seed: { profiles: [me],
       entries: [day("a", "2025-02-27", "16:00:00"), day("b", "2025-03-02", "12:00:00"), day("c", "2025-03-30", "16:00:00"),
         day("d", "2026-02-18", "16:00:00"), day("e", "2026-02-19", "13:00:00")],
       user_settings: [{ user_id: me.id, settings: Object.assign({}, D.SETTINGS, { workDays: [0, 1, 2, 3, 4],
@@ -1024,14 +1025,16 @@ async function run(){
     ok(ask.title === "Mark for everyone?" && ask.yes === "Mark for Everyone", "the dialog uses the button's words", JSON.stringify(ask));
     await h.page.click(".modal-overlay .modal-confirm");
     await settle(h.page, 900);
+    // Today's holiday. In December the row is about the coming year instead.
     const y = String(new Date().getFullYear());
+    const row = new Date().getMonth() === 11 ? "No public holidays in " + (+y + 1) + " yet" : "1 public holiday in " + y;
     const marked = await h.page.evaluate(() => ({
       list: document.getElementById("companyDaysList").hidden ? "" : document.getElementById("companyDaysList").textContent,
       nav: document.getElementById("cnavDescBulk").textContent,
       away: document.getElementById("cnavDescAway").textContent
     }));
     ok(h.backend.state.entries.filter(e => e.type === "holiday").length === 3, "everyone gets the day", h.backend.state.entries.length);
-    ok(marked.list.startsWith("Public holidays in " + y + ": ") && marked.nav === "1 public holiday in " + y,
+    ok(marked.list.startsWith("Public holidays in " + y + ": ") && marked.nav === row,
       "the section names the day and the menu row counts it at once", JSON.stringify(marked));
     ok(marked.away === "Everyone away 1 day this week", "Who's Away's row says it without calling it a day off", marked.away);
     ok(h.errors.length === 0, "admin layout: no script errors", h.errors.join(" | "));
@@ -2864,4 +2867,5 @@ async function run(){
   }
 }
 
-run().catch(err => { console.error(err); process.exitCode = 1; });
+// exit, not exitCode: the open browser would keep a crashed run alive for ever.
+run().catch(err => { console.error(err); process.exit(1); });

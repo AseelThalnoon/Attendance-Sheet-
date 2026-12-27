@@ -42,6 +42,18 @@ function history(){
   }
   return out;
 }
+// The Log on the month of ten days ago: one that starts on a day off is empty
+// at first.
+async function openLog(page){
+  await goTab(page, "log");
+  await page.evaluate(() => {
+    const d = new Date(); d.setDate(d.getDate() - 10);
+    const sel = document.getElementById("logPeriodSelect");
+    sel.value = d.getFullYear() + "-" + String(d.getMonth() + 1).padStart(2, "0");
+    sel.dispatchEvent(new Event("change", { bubbles: true }));
+  });
+  await settle(page, 300);
+}
 const seed = () => ({ profiles: [me], entries: history(),
   user_settings: [{ user_id: me.id, settings: D.SETTINGS }] });
 
@@ -101,7 +113,7 @@ async function start(opts){
   // ---- Saving an edit to a day that was deleted elsewhere -------------------
   {
     const h = await start({ viewport: DESKTOP, meId: me.id, seed: seed() });
-    await goTab(h.page, "log");
+    await openLog(h.page);
     const before = await h.page.evaluate(() => document.querySelectorAll("#logBody tr[data-entry-id]").length);
     const editedId = await h.page.evaluate(() => {
       const btn = document.querySelector("#logBody button[data-edit]");
@@ -182,7 +194,7 @@ async function start(opts){
   // ---- A refresh that fails leaves the screen as it was ----------------------
   {
     const h = await start({ viewport: DESKTOP, meId: me.id, seed: seed() });
-    await goTab(h.page, "log");
+    await openLog(h.page);
     const before = await h.page.evaluate(() => document.querySelectorAll("#logBody tr[data-entry-id]").length);
     h.backend.fail("/rest/v1/entries", { status: 500, message: "boom" });
     await passMinutes(h.page, 6);
