@@ -165,6 +165,20 @@ const VIEWPORTS = [
       if(theme === "dark") await h.page.evaluate(() => document.documentElement.setAttribute("data-theme", "dark"));
       await settle(h.page, 600);
 
+      // The Overview's four figures are two by two on every phone: under 380px
+      // they used to stack into one column and fill the screen (2026-12-28).
+      if(vp.w === 320) for(const w of [320, 360, 375, 430]){
+        await h.page.setViewportSize({ width: w, height: vp.h });
+        await settle(h.page, 200);
+        const four = await h.page.evaluate(() => {
+          const at = [...document.querySelectorAll("#statsRow .stat-card")].map(c => c.getBoundingClientRect());
+          return { cards: at.length, columns: new Set(at.map(r => Math.round(r.left))).size, rows: new Set(at.map(r => Math.round(r.top))).size,
+            clipped: [...document.querySelectorAll("#statsRow :is(.stat-label, .stat-value, .stat-detail)")].filter(e => e.scrollWidth > e.clientWidth + 1).length };
+        });
+        ok(four.cards === 4 && four.columns === 2 && four.rows === 2 && !four.clipped, `[${w}px] the four figures are two by two`, JSON.stringify(four));
+      }
+      await h.page.setViewportSize({ width: vp.w, height: vp.h });
+
       const check = async (where) => {
         const r = await h.page.evaluate(SCAN);
         const at = `[${theme} ${vp.w}px] ${where}`;
