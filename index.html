@@ -5255,7 +5255,7 @@
      fine at these wider tablet widths too, so it moves along with it
      rather than leaving the seal fix isolated in its own query. */
   @media (max-width:860px){
-    .stats-row{grid-template-columns:repeat(2,1fr); gap:10px;}
+    .stats-row{grid-template-columns:repeat(2, minmax(0,1fr)); gap:10px;}
     /* No .form-grid override here: a fixed 2 columns undercut the 150px floor
        on small phones (~139px per cell at 320px), which is the squeeze the
        floor exists to prevent. auto-fit already yields 2 columns through this
@@ -5301,17 +5301,19 @@
     .stat-detail{margin:4px 0 0; line-height:1.35;}
     #statsRow .stat-meter{padding-top:10px;}
   }
-  /* auto-fit rather than the flat 1fr this used to be, for the reason the
-     .form-grid note above already gives: a fixed column count either squeezes
-     the small phones or wastes the ordinary ones, and minmax lets the grid
-     answer for itself. A flat single column meant a 393px phone — the size
-     this app is mostly used at — spent about 1,400px of scrolling on four
-     numbers, roughly two full screens before the clock card. At 393 there is
-     361px of content width, so two 175px columns fit comfortably; at 320
-     there is 288px and it drops back to one, which is the width the old rule
-     was really protecting. 170px is the same floor form-grid.js asserts. */
-  @media (max-width:420px){
-    .stats-row{grid-template-columns:repeat(auto-fit, minmax(170px, 1fr));}
+  /* Two by two on every phone. Below 380px -- most Androids at 360, an
+     iPhone SE or mini at 375 -- an auto-fit floor of 170px used to drop these
+     to one column, four cards on top of each other and the whole first screen
+     gone before anything else (owner, 2026-12-28). The label is the only part
+     that needs the width, so it is what gives way on the narrowest. */
+  @media (max-width:374px){
+    .stats-row{gap:8px;}
+    .stat-card{padding:12px 12px 12px;}
+    .stat-label{gap:6px; letter-spacing:.04em;}
+  }
+  @media (max-width:339px){
+    .stat-card{padding:12px 10px 12px;}
+    .stat-label{gap:5px; letter-spacing:0;}
   }
   @media (max-width:480px){
     /* Native date/time <input> controls render very differently across
@@ -9731,6 +9733,6 @@
      `node tools/stamp-release.mjs` moves it here and in sw.js together, a test
      fails until that has been run, and the published copy gets a label of its
      own from the build. -->
-<script type="module" src="app.js?v=v81"></script>
+<script type="module" src="app.js?v=v82"></script>
 </body>
 </html>
