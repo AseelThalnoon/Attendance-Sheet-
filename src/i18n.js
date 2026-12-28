@@ -94,12 +94,14 @@ function addTemplate(en, ar){
   // applies when every part comes out in Arabic: half of an untranslated
   // English sentence with "و" spliced into it reads worse than the English.
   var strict = lit <= 8 && names.every(function(n){ return !/^[nth]/.test(n); });
-  var tpl = { key: en, re: new RegExp(re), names: names, ar: ar, lit: lit, strict: strict };
+  // Compiled on first use (viaTemplate): there are hundreds of patterns, all
+  // registered while the app opens, and a screen needs a few dozen of them.
+  var tpl = { key: en, src: re, re: null, names: names, ar: ar, lit: lit, strict: strict };
   var list = templateList(en, true);
   // One pattern per key: the team's wording replaces the app's, not joins it.
   for(var i = list.length - 1; i >= 0; i--) if(list[i].key === en) list.splice(i, 1);
   list.push(tpl);
-  list.sort(function(a, b){ return b.lit - a.lit; });
+  list.unsorted = true;   // put in order when next read, not once per pattern
 }
 // The list a key's pattern lives in: by its literal start, else its literal
 // end, else -- "{n} of {n2}", "{n}d": too little literal text to bucket by --
@@ -137,8 +139,9 @@ function viaTemplate(key){
   var lists = [TEMPLATES.pre[bucketKey(key)] || [], TEMPLATES.post[key.slice(-3).toLowerCase()] || [], TEMPLATES.any];
   for(var l = 0; l < lists.length; l++){
     var list = lists[l];
+    if(list.unsorted){ list.sort(function(a, b){ return b.lit - a.lit; }); list.unsorted = false; }
     for(var i = 0; i < list.length; i++){
-      var m = list[i].re.exec(key);
+      var m = (list[i].re || (list[i].re = new RegExp(list[i].src))).exec(key);
       if(!m) continue;
       var vars = {}, whole = true;
       for(var j = 0; j < list[i].names.length; j++){
@@ -205,13 +208,28 @@ var ATTRS = ["aria-label", "title", "placeholder", "alt", "data-tip"];
 // Text people wrote themselves (names, notes, announcements) carries
 // dir="auto" in this app, and must never be "translated" because it happens
 // to read like a label.
-function skip(el){
-  for(var n = el; n && n.nodeType === 1; n = n.parentNode){
-    var tag = n.nodeName;
-    if(tag === "SCRIPT" || tag === "STYLE" || tag === "TEXTAREA" || tag === "CODE") return true;
-    if(n.getAttribute("dir") === "auto" || n.hasAttribute("data-no-i18n")) return true;
+//
+// One English word, two meanings: "Admin" is the tab (الإدارة) and a
+// person's role (مسؤول). An element marked data-i18n-ctx="role" is looked up
+// as "role: Admin" first, and as plain "Admin" when that has no entry.
+//
+// Both are decided by an element's ancestors. A whole screen lands at once,
+// so the answer for each element is kept for the length of one pass (`seen`,
+// a Map) instead of climbing to <html> again for every piece of text.
+var PLAIN = { skip: false, ctx: null };
+function around(el, seen){
+  if(!el || el.nodeType !== 1) return PLAIN;
+  var hit = seen && seen.get(el);
+  if(hit) return hit;
+  var up = around(el.parentNode, seen), out = up;
+  if(!up.skip){
+    var tag = el.nodeName, ctx = el.getAttribute("data-i18n-ctx");
+    if(tag === "SCRIPT" || tag === "STYLE" || tag === "TEXTAREA" || tag === "CODE" ||
+       el.getAttribute("dir") === "auto" || el.hasAttribute("data-no-i18n")) out = { skip: true, ctx: null };
+    else if(ctx) out = { skip: false, ctx: ctx };
   }
-  return false;
+  if(seen) seen.set(el, out);
+  return out;
 }
 function lookup(raw){
   var key = raw.trim();
@@ -234,44 +252,42 @@ function lookup(raw){
 // translate it again. __i18nOut is the text we wrote: seeing it again is our
 // own write coming back through the observer, and anything else is app.js
 // writing something new.
-// One English word, two meanings: "Admin" is the tab (الإدارة) and a
-// person's role (مسؤول). An element marked data-i18n-ctx="role" is looked up
-// as "role: Admin" first, and as plain "Admin" when that has no entry.
-function inContext(el, raw){
-  for(var n = el; n && n.nodeType === 1; n = n.parentNode){
-    var c = n.getAttribute && n.getAttribute("data-i18n-ctx");
-    if(c){
-      var key = raw.trim(), hit = DICT[c + ": " + key];
-      return hit == null ? null : raw.replace(key, hit);
-    }
-  }
-  return null;
-}
-function translateText(node){
+function translateText(node, seen){
   var v = node.nodeValue;
-  if(!v || !node.parentNode || skip(node.parentNode)) return;
+  if(!v || !node.parentNode) return;
   if(node.__i18nOut !== undefined && v === node.__i18nOut) return;
-  var out = inContext(node.parentNode, v);
-  if(out == null) out = lookup(v);
+  var out = null;
+  // Most text nodes are the line breaks between tags, and most of the rest on
+  // a busy screen are figures or text already in Arabic: neither needs its
+  // surroundings looked at.
+  if(/[A-Za-z]/.test(v) || DICT[v.trim()] != null){
+    var at = around(node.parentNode, seen);
+    if(at.skip) return;
+    if(at.ctx){
+      var key = v.trim(), hit = DICT[at.ctx + ": " + key];
+      if(hit != null) out = v.replace(key, hit);
+    }
+    if(out == null) out = lookup(v);
+  }
   if(out != null && out !== v){ node.__i18nEn = v; node.__i18nOut = out; node.nodeValue = out; }
-  else { node.__i18nEn = undefined; node.__i18nOut = undefined; }
+  else if(node.__i18nOut !== undefined){ node.__i18nEn = undefined; node.__i18nOut = undefined; }
 }
-function translateAttrs(el){
+function translateAttrs(el, seen){
   // A search box is dir="auto" for the name typed into it, not for its own
   // placeholder ("Name or email"), which is the app's: for a field, only its
   // surroundings and its own data-no-i18n decide.
   var field = el.nodeName === "INPUT" || el.nodeName === "TEXTAREA";
-  if(field ? (el.hasAttribute("data-no-i18n") || skip(el.parentNode)) : skip(el)) return;
-  var seen = el.__i18nA || {};
+  if(field ? (el.hasAttribute("data-no-i18n") || around(el.parentNode, seen).skip) : around(el, seen).skip) return;
+  var was = el.__i18nA || {}, any = false;
   for(var i = 0; i < ATTRS.length; i++){
     var a = ATTRS[i], v = el.getAttribute(a);
-    if(!v){ delete seen[a]; continue; }
-    if(seen[a] && v === seen[a].out) continue;
+    if(!v){ delete was[a]; continue; }
+    if(was[a] && v === was[a].out){ any = true; continue; }
     var out = lookup(v);
-    if(out != null && out !== v){ seen[a] = { en: v, out: out }; el.setAttribute(a, out); }
-    else delete seen[a];
+    if(out != null && out !== v){ was[a] = { en: v, out: out }; el.setAttribute(a, out); any = true; }
+    else delete was[a];
   }
-  el.__i18nA = seen;
+  if(any || el.__i18nA) el.__i18nA = was;
   if(el.nodeName === "INPUT" && (el.type === "button" || el.type === "submit") && el.value){
     var vv = lookup(el.value);
     if(vv != null) el.value = vv;
@@ -297,17 +313,18 @@ function retranslate(root){
   ensureWatching();
   translateTree(root);
 }
-function translateTree(root){
+function translateTree(root, seen){
   if(!active || !root) return;
-  if(root.nodeType === 3){ translateText(root); return; }
+  seen = seen || new Map();
+  if(root.nodeType === 3){ translateText(root, seen); return; }
   if(root.nodeType !== 1 && root.nodeType !== 9 && root.nodeType !== 11) return;
-  if(root.nodeType === 1) translateAttrs(root);
+  if(root.nodeType === 1) translateAttrs(root, seen);
   var walker = document.createTreeWalker(root, NodeFilter.SHOW_TEXT);
   var node;
-  while((node = walker.nextNode())) translateText(node);
+  while((node = walker.nextNode())) translateText(node, seen);
   if(root.querySelectorAll){
     var els = root.querySelectorAll("[aria-label],[title],[placeholder],[alt],[data-tip],input[type=button],input[type=submit]");
-    for(var i = 0; i < els.length; i++) translateAttrs(els[i]);
+    for(var i = 0; i < els.length; i++) translateAttrs(els[i], seen);
   }
 }
 // Everything app.js draws later passes through here on its way to the screen.
@@ -323,14 +340,15 @@ function ensureWatching(){
   watching = true;
   var root = watchRoot;
   new MutationObserver(function(muts){
+    var seen = new Map();
     for(var i = 0; i < muts.length; i++){
       var m = muts[i];
       if(m.type === "childList"){
-        for(var j = 0; j < m.addedNodes.length; j++) translateTree(m.addedNodes[j]);
+        for(var j = 0; j < m.addedNodes.length; j++) translateTree(m.addedNodes[j], seen);
       } else if(m.type === "characterData"){
-        translateText(m.target);
+        translateText(m.target, seen);
       } else if(m.type === "attributes"){
-        translateAttrs(m.target);
+        translateAttrs(m.target, seen);
       }
     }
   }).observe(root, { subtree: true, childList: true, characterData: true, attributes: true, attributeFilter: ATTRS });

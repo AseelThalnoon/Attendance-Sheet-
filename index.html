@@ -117,9 +117,11 @@
 
 <!-- app.js's own static imports. Same problem as the vendor bundle above, one
      level down: these six are discovered only once app.js has downloaded AND
-     been parsed, so they queued behind 512KB of it. Every new file under src/
-     belongs here, and in sw.js's SHELL_FILES for the same reason — a miss
-     fails the module graph and the app never executes. -->
+     been parsed, so they queued behind 512KB of it. The rest of src/ is hinted
+     at the foot of the page, beside app.js: up here they took bandwidth from
+     the page itself. Every new file under src/ belongs in that list, and in
+     sw.js's SHELL_FILES — a miss there fails the module graph and the app
+     never executes. -->
 <link rel="modulepreload" href="src/constants.js">
 <link rel="modulepreload" href="src/entries.js">
 <link rel="modulepreload" href="src/errors.js">
@@ -9733,6 +9735,22 @@
      `node tools/stamp-release.mjs` moves it here and in sw.js together, a test
      fails until that has been run, and the published copy gets a label of its
      own from the build. -->
-<script type="module" src="app.js?v=v82"></script>
+<script type="module" src="app.js?v=v83"></script>
+<!-- The rest of what app.js imports, asked for with it instead of after it.
+     First visit, 4G at 4x CPU throttle (2026-12-29): the last script lands at
+     about 1240ms rather than 1450ms and first paint does not move. The same
+     hints in <head> landed as early but cost 200ms of first paint. An
+     installed app opens from its saved copy and is unaffected. -->
+<link rel="modulepreload" href="src/i18n.js">
+<link rel="modulepreload" href="src/i18n-ar-1.js">
+<link rel="modulepreload" href="src/i18n-ar-2.js">
+<link rel="modulepreload" href="src/i18n-ar-3.js">
+<link rel="modulepreload" href="src/i18n-ar-4.js">
+<link rel="modulepreload" href="src/i18n-ar-5.js">
+<link rel="modulepreload" href="src/leave.js">
+<link rel="modulepreload" href="src/motion.js">
+<link rel="modulepreload" href="src/recap.js">
+<link rel="modulepreload" href="src/recap-view.js">
+<link rel="modulepreload" href="src/upcoming.js">
 </body>
 </html>

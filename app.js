@@ -3025,6 +3025,19 @@ import { stepIn, positions, slideFrom, leave, flash, enter, pill, crossfade } fr
       : "Nothing recorded yet");
   }
 
+  // Once per sign-in, when the opening is over: what Settings shows from the
+  // network, so its first visit does not wait for it. (Sign out reads the
+  // saved sign-ins too, for what it says about getting back in.)
+  var SETTINGS_WARM_MS = 2000;
+  function warmSettings(){
+    var who = currentUser && currentUser.id;
+    setTimeout(function(){
+      if(!currentUser || currentUser.id !== who || tabIsOpen("settings")) return;
+      refreshPushToggle().catch(function(){});
+      loadPasskeys().catch(function(){});
+    }, SETTINGS_WARM_MS);
+  }
+
   // Keeps the Settings tab in step with WHO it's showing — the label, the
   // admin-only "Apply to everyone" row, and the fields themselves. Called
   // both when the tab is entered (activateTab) and, unconditionally, from
@@ -3034,9 +3047,17 @@ import { stepIn, positions, slideFrom, leave, flash, enter, pill, crossfade } fr
   // Cheap (DOM field writes only, no network), so running it even while the
   // tab isn't visible costs nothing — same reasoning as renderAll()'s other
   // unconditional repaints.
-  function refreshSettingsPanel(){
-    refreshPushToggle().catch(function(){});
-    loadPasskeys().catch(function(){});
+  //
+  // The notification devices and saved sign-ins DO go to the network, so a
+  // redraw (`redraw`: called from renderAll) asks for them only when Settings
+  // is the tab on screen. They used to be asked for by every redraw of any
+  // tab: twice while the app opened, and again after every punch. Opening the
+  // tab always asks, and warmSettings() has them ready before that.
+  function refreshSettingsPanel(redraw){
+    if(!redraw || tabIsOpen("settings")){
+      refreshPushToggle().catch(function(){});
+      loadPasskeys().catch(function(){});
+    }
     loadTeamSchedule().catch(function(){});
     refreshSecurityPanel();
     var who = viewedProfile ? (viewedProfile.full_name || viewedProfile.email) : "this user";
@@ -3493,6 +3514,9 @@ import { stepIn, positions, slideFrom, leave, flash, enter, pill, crossfade } fr
   var teamScheduleLoaded = false;
   async function loadTeamSchedule(){
     if(teamScheduleLoaded || !supabaseConfigured || !currentUser) return paintScheduleSource();
+    // Drawn from the device copy, before the sign-in is confirmed: the row
+    // comes with the first round a moment later (below), not on its own now.
+    if(deviceCopyShowing && !authSettled) return paintScheduleSource();
     try{
       // The whole app_settings row is already on its way with the sign-in's
       // first round (default_settings is one of its columns): share it, and
@@ -4068,7 +4092,7 @@ import { stepIn, positions, slideFrom, leave, flash, enter, pill, crossfade } fr
   function setPeriod(year, month){
     sharedPeriod = {year:year, month:month};
     syncPeriodSelects();
-    renderLog();
+    renderLogWhenSeen();
     renderCharts();   // Trends (Monthly/Yearly) and Shortfall, if open
   }
   function stepPeriod(dir){
@@ -5178,7 +5202,23 @@ import { stepIn, positions, slideFrom, leave, flash, enter, pill, crossfade } fr
     return list.querySelector('tr[data-entry-id="' + (window.CSS && CSS.escape ? CSS.escape(String(id)) : String(id)) + '"]');
   }
 
+  // Every redraw used to build the Log's rows whether or not anyone was
+  // looking: a quarter of the work of opening the app, and of every punch.
+  // Off screen it now waits until the frame is out, or until the tab is
+  // opened (activateTab), whichever comes first.
+  var logStale = false;
+  var whenIdle = window.requestIdleCallback
+    ? function(fn){ window.requestIdleCallback(fn, {timeout: 1000}); }
+    : function(fn){ setTimeout(fn, 200); };   // Safari
+  function renderLogIfStale(){ if(logStale) renderLog(); }
+  function renderLogWhenSeen(){
+    if(logOnScreen()) return renderLog();
+    if(!logStale) whenIdle(renderLogIfStale);
+    logStale = true;
+  }
+
   function renderLog(){
+    logStale = false;
     var body = document.getElementById("logBody");
     var allRows = searchedEntries().sort(function(a,b){ return b.date.localeCompare(a.date); });
     var rows = allRows.slice(0, logScrollLimit);
@@ -5948,7 +5988,7 @@ import { stepIn, positions, slideFrom, leave, flash, enter, pill, crossfade } fr
     renderOverviewFirstRun();
     renderReminder();
     renderOutbox();
-    renderLog();
+    renderLogWhenSeen();
     renderCharts();
     renderPersonCard();
     renderWorkingFormat();
@@ -5957,7 +5997,7 @@ import { stepIn, positions, slideFrom, leave, flash, enter, pill, crossfade } fr
     // cheap field writes, not a network call — so the Settings tab stays
     // correct even when it's the one already on screen and the viewed
     // person or role just changed underneath it (see refreshSettingsPanel).
-    refreshSettingsPanel();
+    refreshSettingsPanel(true);
     // Repaint Recap only when it is the visible tab: it is not part of
     // the default view, and rendering a hidden panel on every data change is
     // work nobody sees.
@@ -6768,7 +6808,12 @@ import { stepIn, positions, slideFrom, leave, flash, enter, pill, crossfade } fr
     var h12 = h % 12; if(h12 === 0) h12 = 12;
     var timeStr = h12 + ":" + pad2(d.getMinutes()) + ":" + pad2(d.getSeconds()) + " " + period;
     document.getElementById("liveClock").textContent = timeStr;
-    document.getElementById("liveDate").textContent = fmtDateLong(todayStr());
+    // Written when it changes, not every second.
+    var dateEl = document.getElementById("liveDate"), today = todayStr();
+    if(dateEl.getAttribute("data-day") !== today){
+      dateEl.setAttribute("data-day", today);
+      dateEl.textContent = fmtDateLong(today);
+    }
     var stickyTime = document.getElementById("stickyClockTime");
     if(stickyTime) stickyTime.textContent = h12 + ":" + pad2(d.getMinutes()) + " " + period;
     paintLiveShift();
@@ -7973,6 +8018,7 @@ import { stepIn, positions, slideFrom, leave, flash, enter, pill, crossfade } fr
     // still takes the whole frame. See #tabContentCard.fill in index.html.
     if(tabCard) tabCard.classList.toggle("fill", CARD_FILLS_FRAME.indexOf(tab) !== -1);
 
+    if(tab === "log") renderLogIfStale();
     syncSubTabButtons(tab);
     applyFilterBarVisibility(tab, activeSubtab());
 
@@ -9846,7 +9892,7 @@ import { stepIn, positions, slideFrom, leave, flash, enter, pill, crossfade } fr
     if(!total){
       dial.innerHTML = '<p class="format-empty">No days logged this month yet.</p>';
       legend.innerHTML = "";
-      updateFormatLegendScrollHint();
+      legendHintSoon();
       return;
     }
 
@@ -9934,7 +9980,17 @@ import { stepIn, positions, slideFrom, leave, flash, enter, pill, crossfade } fr
           '<span class="sr-only">'+daysText(b.count)+'</span></span>'+
       '</div>';
     }).join("");
-    updateFormatLegendScrollHint();
+    legendHintSoon();
+  }
+
+  // Measured with the next frame rather than in the middle of the redraw:
+  // reading a height there made the browser lay the whole page out, then the
+  // cards drawn after it made it do so again.
+  var legendHintQueued = false;
+  function legendHintSoon(){
+    if(legendHintQueued) return;
+    legendHintQueued = true;
+    requestAnimationFrame(function(){ legendHintQueued = false; updateFormatLegendScrollHint(); });
   }
 
   // A legend cut short read identically to one that just... ended — nothing
@@ -10035,10 +10091,13 @@ import { stepIn, positions, slideFrom, leave, flash, enter, pill, crossfade } fr
     var key = "role: " + role, v = t(key);
     return v === key ? role : v;
   }
+  function fetchSwitcherProfiles(){
+    return supabase.from("profiles")
+      .select("id,email,full_name,role,avatar_updated_at").order("email");
+  }
   async function loadAllProfilesForSwitcher(){
     try{
-      var res = await supabase.from("profiles")
-        .select("id,email,full_name,role,avatar_updated_at").order("email");
+      var res = await (takePrefetch("people", currentUser && currentUser.id) || fetchSwitcherProfiles());
       if(res.error) throw res.error;
       allProfiles = res.data || [];
     }catch(err){
@@ -14312,11 +14371,17 @@ import { stepIn, positions, slideFrom, leave, flash, enter, pill, crossfade } fr
       data: Promise.all([sbFetchEntries(user.id), sbFetchSettings(user.id)]),
       appSettings: Promise.resolve(supabase.from("app_settings").select("*").eq("id", 1).maybeSingle()),
       announcementHide: Promise.resolve(supabase.from("announcement_hides").select("hidden_at")
-        .eq("user_id", user.id).limit(1))
+        .eq("user_id", user.id).limit(1)),
+      // An administrator's last visit here says they are one: the people list
+      // goes now rather than after the profile confirms it. Only a guess about
+      // when to ask -- what comes back is the database's decision (RLS), and
+      // it is used only once the profile has said admin.
+      people: copiedProfile && copiedProfile.role === "admin" ? Promise.resolve(fetchSwitcherProfiles()) : null
     };
     signInPrefetch.data.catch(function(){});
     signInPrefetch.appSettings.catch(function(){});
     signInPrefetch.announcementHide.catch(function(){});
+    if(signInPrefetch.people) signInPrefetch.people.catch(function(){});
     // The bell's history, with the first round rather than two rounds later
     // behind the record and the app settings: it needs only who this is, and
     // it paints the bell itself when it lands. Fire-and-forget -- it is
@@ -14427,6 +14492,7 @@ import { stepIn, positions, slideFrom, leave, flash, enter, pill, crossfade } fr
       passwordSignInPending = false;
       offerPasskeyAfterSignIn().catch(function(){});
     }
+    warmSettings();
     // Last, and deliberately not awaited: a punch queued on this device in an
     // earlier session should upload itself now, but sign-in must not sit
     // waiting on it.

@@ -146,9 +146,12 @@ async function soon(read, want){
       await settle(p, 2300);
       ok(await value(p, "#sLeaveDays") === "26", "midnight does not take back what is being typed", await value(p, "#sLeaveDays"));
 
-      // Team's arrow keys follow the direction the row reads in.
+      // Team's arrow keys follow the direction the row reads in. The app
+      // moves on to January with the first clock tick after Settings is left,
+      // so wait for that: a key pressed before it would be undone by it.
       await goTab(p, "team");
-      await settle(p, 500);
+      const moved = await soon(() => value(p, "#logPeriodSelect"), "2027-01");
+      ok(moved === "2027-01", "leaving the edit lets the new month in", moved);
       const press = key => p.evaluate(k => document.getElementById("tab-team").dispatchEvent(new KeyboardEvent("keydown", { key: k, bubbles: true })), key);
       const label = () => text(p, "#teamMonthLabel");
       const start = await soon(label, "January 2027");
