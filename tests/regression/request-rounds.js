@@ -116,6 +116,35 @@ const count = (log, re) => log.filter(r => re.test(key(r))).length;
     ok(count(back, /rpc\/list_today_presence/) === 0, "nor does a returning open");
     ok(await h.page.evaluate(() => document.querySelectorAll("#comingUpList .cu-row").length) > 0,
       "and Coming up is drawn without it");
+    // Until 2026-12-29 every redraw of any screen asked for Settings' device
+    // list and saved sign-ins, and the redraw from the device copy asked for
+    // the Team Schedule on its own: eleven requests where eight would do.
+    const bf = Math.min(...back.map(r => r.at));
+    const early = back.filter(r => r.at - bf < 1000);
+    ok(count(early, /GET app_settings/) === 1, "a returning open reads app_settings once", early.map(key).join(" | "));
+    ok(count(early, /GET push_subscriptions\?select=endpoint,user_agent/) === 0 && count(early, /passkeys/) === 0,
+      "Settings' own lists wait until the opening is over", early.map(key).join(" | "));
+    const list = back.find(r => /GET profiles\?select=id,email,full_name/.test(key(r)));
+    ok(list && list.at - bf < SAME_ROUND, "an admin's people list goes with the first round",
+      list ? (list.at - bf) + "ms" : "never asked for");
+    await settle(h.page, 1500);   // the one warm-up read (SETTINGS_WARM_MS)
+    const all = since(h, t2);
+    ok(count(all, /GET push_subscriptions\?select=endpoint,user_agent/) === 1 && count(all, /GET .*passkeys/) === 1,
+      "then each is read once, ready for Settings", all.map(key).join(" | "));
+
+    // ---- A redraw --------------------------------------------------------------
+    const t3 = Date.now();
+    await h.page.evaluate(() => { document.getElementById("qcClockBtn").click(); });
+    await settle(h.page, 2500);
+    const punch = since(h, t3);
+    ok(count(punch, /POST entries|PATCH entries/) >= 1, "clocking in saves the day", punch.map(key).join(" | "));
+    ok(count(punch, /passkeys/) === 0 && count(punch, /GET push_subscriptions\?select=endpoint,user_agent/) === 0,
+      "and redrawing after it asks for none of Settings' lists", punch.map(key).join(" | "));
+    const log = await h.page.evaluate(d => {
+      document.querySelector('.tab-btn[data-tab="log"]').click();
+      return document.querySelectorAll("#logBody tr[data-entry-id]").length;
+    });
+    ok(log > 0, "the Log is drawn the moment it is opened", log);
 
     ok(h.errors.length === 0, "no script errors", h.errors.join(" | "));
   } finally {
