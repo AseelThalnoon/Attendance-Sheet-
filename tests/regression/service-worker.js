@@ -225,6 +225,17 @@ function makeWorker(){
     w.setNetwork(offline);
     eq(await w.fetchEvent("./splash/1179x2556.png"), "B /app/splash/1179x2556.png", "and from the copy that kept when offline");
     eq(await w.fetchEvent("./never-seen.png"), "(offline)", "one it never saw is an honest error response");
+
+    // The sky's pictures: asked for once, then answered from the device, and
+    // still there after an update.
+    w.setNetwork(release("B"));
+    eq(await w.fetchEvent("./scene/kafd-wide-day.webp"), "B /app/scene/kafd-wide-day.webp", "a picture of the sky comes from the network the first time");
+    await wait(20);
+    w.setNetwork(release("C"));
+    eq(await w.fetchEvent("./scene/kafd-wide-day.webp"), "B /app/scene/kafd-wide-day.webp", "and from the device after that");
+    await w.lifecycle("activate");
+    w.setNetwork(offline);
+    eq(await w.fetchEvent("./scene/kafd-wide-day.webp"), "B /app/scene/kafd-wide-day.webp", "through an update, and without a connection");
   }
 
   // ---- A release is saved whole, and as itself, or not at all -----------------

@@ -228,8 +228,21 @@ register({
   "Done today": "انتهى الدوام",
   "Off": "عطلة",
   "Not logged today": "لا تسجيل اليوم",
-  "Hello": "أهلًا",
-  "Hello {name}": "أهلًا {name}",
+  // The sky over the Overview (src/sky.js). Afternoon and evening are one
+  // greeting in Arabic.
+  "Good morning": "صباح الخير",
+  "Good afternoon": "مساء الخير",
+  "Good evening": "مساء الخير",
+  "Not clocked in yet": "لم تسجّل حضورك بعد",
+  "{t} to go": "باقي {t}",
+  "Your hours are done": "اكتمل دوامك",
+  "Done for the day": "انتهى دوام اليوم",
+  "Hours done": "اكتمل الدوام",
+  "In since": "حاضر منذ",
+  "In {t}": "الحضور {t}",
+  "Out {t}": "الانصراف {t}",
+  "Leave {t}": "الانصراف {t}",
+  "{t} to {t2}": "{t} إلى {t2}",
   "Employee": "موظف",
 
   // ---- Shortfall ----

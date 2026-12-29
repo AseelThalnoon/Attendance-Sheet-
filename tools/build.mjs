@@ -104,7 +104,10 @@ function referencedFiles(root){
 export async function build(outDir = path.join(ROOT, "dist")){
   const sw = text(ROOT, "sw.js");
   const shell = shellFiles(sw).map(f => f.replace(/^\.\//, ""));
-  const files = new Set([...shell, ...referencedFiles(ROOT)]);
+  // The pictures of the sky are asked for by src/sky.js, by hour and by
+  // width, so the page never names them.
+  const scene = fs.readdirSync(path.join(ROOT, "scene")).filter(f => f.endsWith(".webp")).map(f => "scene/" + f);
+  const files = new Set([...shell, ...referencedFiles(ROOT), ...scene]);
   files.delete("");
   const missing = [...files].filter(f => !fs.existsSync(path.join(ROOT, f)));
   if(missing.length) throw new Error("referenced but not in the repository: " + missing.join(", "));

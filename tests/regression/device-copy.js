@@ -72,7 +72,7 @@ const view = page => page.evaluate(copyKey => ({
       await p.reload({ waitUntil: "domcontentloaded" });
       await settle(p, 900);
       const early = await view(p);
-      ok(early.shell && early.avg === first.avg && /Hello/.test(early.greet) && early.greet !== "Hello",
+      ok(early.shell && early.avg === first.avg && /^Good (morning|afternoon|evening), \S/.test(early.greet),
         "reopened, the record is on screen before the server has answered", JSON.stringify(early));
       ok(early.authSeen === false, "and the sign-in form never showed", "authSeen=" + early.authSeen);
       ok(await p.evaluate(() => !document.documentElement.hasAttribute("data-opening")), "the opening mark is cleared");

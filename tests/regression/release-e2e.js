@@ -121,8 +121,16 @@ let browser = null, server = null, dirA = null, dirB = null;
   let started = Date.now();
   await page.goto(APP);
   await appUp();
-  ok(appRequests().length === 0, "opening the app again makes no request for the app at all",
+  // The sky's pictures are not the app: it opens without them, and they are
+  // saved the first time this worker is asked for them, which is now.
+  const pictures = () => appRequests().filter(p => p.startsWith("/scene/"));
+  ok(appRequests().length === pictures().length, "opening the app again makes no request for the app at all",
     appRequests().slice(0, 6).join(", "));
+  for(let i = 0; i < 40 && pictures().length < 2; i++) await page.waitForTimeout(100);
+  await page.waitForTimeout(500);
+  const saved = await page.evaluate(async () => (await (await caches.open("attendance-ledger-scene")).keys()).map(r => new URL(r.url).pathname));
+  ok(saved.length >= 2 && pictures().every(p => saved.includes(p)), "and the pictures of the sky it did ask for are saved",
+    JSON.stringify({ asked: pictures(), saved }));
   ok(await label() === A, "(still " + A + ")");
 
   // ---- 3. A new release is published -------------------------------------------
@@ -131,6 +139,7 @@ let browser = null, server = null, dirA = null, dirB = null;
   await page.goto(APP);
   await appUp();
   ok(await label() === A, "with a new release on the server, the app still opens as the one it has", await label());
+  ok(!pictures().some(p => saved.includes(p)), "and does not ask for those pictures again", pictures().join(", "));
   // Polled from here, not with waitForFunction: that takes an async
   // predicate's promise for a truthy answer and returns at once. The browser
   // leaves a second or so after a navigation before it looks for a new worker.

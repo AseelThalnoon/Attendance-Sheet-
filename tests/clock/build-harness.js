@@ -24,7 +24,7 @@ function fmtDate(d){ return d; }
 // path was only half exercised.
 function renderAll(){}
 function pulseSeal(){}
-function pulseQuickClock(){}
+function holdSky(){}
 // What a saved punch asks for: the chime, the two-beat buzz and the flood from
 // the control that made it, all behind one call. Recorded, not performed: this
 // page has no stylesheet to draw with, and what matters here is that a saved

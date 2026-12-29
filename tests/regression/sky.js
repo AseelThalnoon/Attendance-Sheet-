@@ -1,0 +1,342 @@
+// The sky over the Overview (2026-12-29): the heading, the clock and today on
+// one picture of the city, lit for the hour.
+//
+// The words are the part that has to be right. They stand on a photograph, so
+// their contrast is measured from the pixels actually behind them, at every
+// hour and width; they say something different on a phone, on a computer and
+// over somebody else's record; and they must still be there when no picture
+// ever arrives. The rest is what the movement could spoil: a button that waits
+// for it, something left behind by it, or any of it for a person who asked for
+// less motion.
+require("../no-network");
+const fs = require("fs");
+const path = require("path");
+const { pathToFileURL } = require("url");
+const { boot, settle, goTab, PHONE } = require("../hostile/harness");
+const D = require("../hostile/data");
+
+const ROOT = path.join(__dirname, "..", "..");
+let pass = 0, fail = 0;
+const failures = [];
+function ok(cond, label, detail){
+  if(cond) pass++;
+  else { fail++; failures.push(`${label}${detail !== undefined ? "\n     " + detail : ""}`); }
+}
+
+const people = D.roster(3).map((p, i) => Object.assign({}, p, { full_name: ["Rana Haddad", "Omar Aziz", "Lina Saleh"][i], role: i ? "employee" : "admin" }));
+const me = people[0], omar = people[1];
+const everyDay = Object.assign({}, D.SETTINGS, { workDays: [0, 1, 2, 3, 4, 5, 6] });
+const today = D.dateStr(new Date());
+const row = (id, who, date, cin, cout) => ({ id, user_id: who.id, date, type: "regular", clock_in: cin, clock_out: cout, note: "", updated_at: "2026-01-01T00:00:00Z" });
+const before = () => { const d = new Date(); d.setDate(d.getDate() - 1); return D.dateStr(d); };
+const OPEN = [row("t", me, today, "07:30:00", null), row("o", omar, today, "08:00:00", null), row("y", me, before(), "07:30:00", "15:30:00")];
+const DONE = [row("t", me, today, "07:30:00", "16:00:00"), row("y", me, before(), "07:30:00", "15:30:00")];
+const NONE = [row("y", me, before(), "07:30:00", "15:30:00")];
+const seed = entries => ({ profiles: people, entries: entries.map(e => Object.assign({}, e)), user_settings: people.map(p => ({ user_id: p.id, settings: everyDay })) });
+
+// The app at a chosen time of today. The clock runs on from there, and the
+// pretend sign-in is made to last, or the app would spend the test renewing it.
+const at = (time, opts) => boot(Object.assign({ meId: me.id }, opts, {
+  beforeLoad: async ctx => {
+    await ctx.page.addInitScript(time => {
+      for(const k of Object.keys(localStorage)){
+        try { const o = JSON.parse(localStorage.getItem(k)); if(o && o.expires_at){ o.expires_at += 172800; localStorage.setItem(k, JSON.stringify(o)); } } catch(e){}
+      }
+      const Real = Date, [h, m] = time.split(":").map(Number), off = new Real(new Real().setHours(h, m, 5, 0)) - Real.now();
+      window.Date = class extends Real {
+        constructor(...a){ if(a.length) super(...a); else super(Real.now() + off); }
+        static now(){ return Real.now() + off; }
+      };
+    }, time);
+    if(opts.beforeLoad) await opts.beforeLoad(ctx);
+  }
+}));
+const read = page => page.evaluate(() => {
+  const txt = id => document.getElementById(id).textContent, seen = el => !!el.getClientRects().length;
+  return { hello: txt("headGreeting"), label: txt("skyLabel"), value: txt("liveClock"), sub: txt("skySub"), start: txt("skyStart"), end: txt("skyEnd"),
+    ends: seen(document.getElementById("skyStart")), date: txt("liveDate"), dateSeen: seen(document.getElementById("liveDate")),
+    actions: seen(document.querySelector(".quick-clock-actions")), hour: document.documentElement.getAttribute("data-hour") };
+});
+
+// The lowest contrast behind an element's text: hide the words, photograph
+// what is under them, and set each pixel against the colour the words have.
+// The worst one pixel in fifty is let go: a palm leaf, a lane marking.
+async function contrast(page, selectors){
+  const boxes = await page.evaluate(selectors => {
+    const out = [];
+    for(const s of selectors) for(const el of document.querySelectorAll(s)){
+      if(!el.getClientRects().length || !el.textContent.trim()) continue;
+      const range = document.createRange(); range.selectNodeContents(el);
+      const b = range.getBoundingClientRect(), cs = getComputedStyle(el);
+      out.push({ s, x: b.left, y: b.top, width: b.width, height: b.height, color: cs.color, big: parseFloat(cs.fontSize) >= 18.66 && Number(cs.fontWeight) >= 700 });
+    }
+    const st = document.createElement("style"); st.id = "blank";
+    st.textContent = selectors.map(s => s + "," + s + " *").join(",") + "{color:transparent !important}";
+    document.head.appendChild(st);
+    return out;
+  }, selectors);
+  const out = [];
+  for(const b of boxes){
+    const png = (await page.screenshot({ clip: { x: b.x, y: b.y, width: b.width, height: b.height }, scale: "css" })).toString("base64");
+    const ratio = await page.evaluate(async ([png, color]) => {
+      const img = new Image(); img.src = "data:image/png;base64," + png; await img.decode();
+      const c = document.createElement("canvas"); c.width = img.width; c.height = img.height;
+      const g = c.getContext("2d"); g.drawImage(img, 0, 0);
+      const d = g.getImageData(0, 0, c.width, c.height).data, [r, gr, b, a = 1] = color.match(/[\d.]+/g).map(Number);
+      const lum = p => { const f = p.map(v => { v /= 255; return v <= .03928 ? v / 12.92 : Math.pow((v + .055) / 1.055, 2.4); }); return .2126 * f[0] + .7152 * f[1] + .0722 * f[2]; };
+      const all = [];
+      for(let i = 0; i < d.length; i += 4){
+        const under = [d[i], d[i + 1], d[i + 2]], over = [r, gr, b].map((v, k) => v * a + under[k] * (1 - a));
+        const L = [lum(under), lum(over)].sort((x, y) => y - x);
+        all.push((L[0] + .05) / (L[1] + .05));
+      }
+      all.sort((x, y) => x - y);
+      return all[Math.floor(all.length * .02)];
+    }, [png, b.color]);
+    out.push({ s: b.s, big: b.big, ratio });
+  }
+  await page.evaluate(() => document.getElementById("blank").remove());
+  return out;
+}
+
+(async () => {
+  const { words, PARTS } = await import(pathToFileURL(path.join(ROOT, "src", "sky.js")).href);
+
+  // ---- The pictures ---------------------------------------------------------------
+  {
+    const wanted = PARTS.flatMap(p => ["scene/kafd-wide-" + p + ".webp", "scene/kafd-tall-" + p + ".webp"]).concat(PARTS.slice(0, 3).map(p => "scene/cloud-" + p + ".webp")).sort();
+    const there = fs.readdirSync(path.join(ROOT, "scene")).map(f => "scene/" + f).sort();
+    ok(JSON.stringify(there) === JSON.stringify(wanted), "every hour has its two pictures, and nothing else is in the folder", there.join(" "));
+    const heavy = there.map(f => [f, fs.statSync(path.join(ROOT, f)).size]).filter(f => f[1] > 170 * 1024);
+    ok(!heavy.length, "none of them is over 170KB", heavy.join(" "));
+  }
+
+  // ---- What it says ------------------------------------------------------------------
+  {
+    const day = o => words(Object.assign({ own: true, phone: false, tight: false, loaded: true, state: "open", now: "1:20 PM", since: "7:30 AM", out: "", leave: "3:30 PM",
+      toGo: "2h 10m", hoursDone: false, share: .7, worked: "", status: "Not clocked in yet" }, o));
+    const say = w => [w.label, w.value, w.sub, w.start, w.end].join(" | ");
+    const done = { state: "done", out: "4:00 PM", worked: "8h 30m", leave: "", toGo: "" }, none = { state: "none", since: "", leave: "", toGo: "" };
+    const cases = [
+      ["computer, clocked in", {}, "Right now | 1:20 PM | 2h 10m to go | In 7:30 AM | Leave 3:30 PM"],
+      ["computer, no room for the ends of the path", { tight: true }, "Right now | 1:20 PM | Leave at 3:30 PM | In 7:30 AM | Leave 3:30 PM"],
+      ["computer, hours made", { hoursDone: true, toGo: "" }, "Right now | 1:20 PM | Your hours are done | In 7:30 AM | Hours done"],
+      ["computer, a day with no target", { leave: "", toGo: "" }, "Right now | 1:20 PM | In since 7:30 AM | In 7:30 AM | "],
+      ["computer, done", done, "Today | 8h 30m | Done for the day | In 7:30 AM | Out 4:00 PM"],
+      ["computer, not in", none, "Right now | 1:20 PM | Not clocked in yet |  | "],
+      ["phone, clocked in", { phone: true }, "Leave at | 3:30 PM | In since 7:30 AM | In 7:30 AM | Leave 3:30 PM"],
+      ["phone, hours made", { phone: true, hoursDone: true }, "Leave at | 3:30 PM | Hours done · in since 7:30 AM | In 7:30 AM | Hours done"],
+      ["phone, a day with no target", { phone: true, leave: "", toGo: "" }, "In since | 7:30 AM |  | In 7:30 AM | "],
+      ["phone, done", Object.assign({ phone: true }, done), "Today | 8h 30m | 7:30 AM to 4:00 PM | In 7:30 AM | Out 4:00 PM"],
+      ["phone, not in", Object.assign({ phone: true }, none), "Right now | 1:20 PM | Not clocked in yet |  | "],
+      ["somebody else, not in", Object.assign({ own: false }, none, { status: "Annual Leave" }), "Today | Annual Leave |  |  | "],
+      ["nothing loaded: the time, and no claim about the day", Object.assign({}, none, { loaded: false }), "Right now | 1:20 PM |  |  | "],
+      ["somebody else, nothing loaded", Object.assign({}, none, { own: false, loaded: false }), "Today | — |  |  | "]
+    ];
+    for(const [name, o, want] of cases) ok(say(day(o)) === want, name, say(day(o)));
+  }
+
+  // ---- A computer, clocked in ---------------------------------------------------------
+  {
+    const h = await at("13:20", { viewport: { width: 1440, height: 900 }, seed: seed(OPEN) });
+    const p = h.page;
+    try {
+      const w = await read(p);
+      ok(w.hello === "Good afternoon, Rana" && w.label === "Right now" && w.value === "1:20 PM" && w.sub === "2h 10m to go", "the greeting, the time and what is left", JSON.stringify(w));
+      ok(w.ends && w.start === "In 7:30 AM" && w.end === "Leave 3:30 PM" && w.dateSeen && !/\d{4}/.test(w.date), "the two ends of the day, and the date", JSON.stringify(w));
+      await settle(p, 3000);
+      const s = await p.evaluate(() => {
+        const box = q => { const b = document.querySelector(q).getBoundingClientRect(); return [b.left, b.right, b.top, b.bottom]; };
+        const sun = document.querySelector(".sky-sun").getAttribute("transform").match(/[\d.]+/g).map(Number), dots = [...document.querySelectorAll(".sky-dot")].map(d => Number(d.getAttribute("cx")));
+        return { sky: box(".head-panel"), cards: box(".stats-row"), btn: box("#qcClockBtn"), start: box("#skyStart"), sun, dots,
+          seal: !!document.querySelector(".rail .seal").getClientRects().length, land: document.querySelectorAll(".sky-land.is-on").length,
+          // The other hours' are fetched four seconds later, however long this page took to get here.
+          asked: performance.getEntriesByType("resource").filter(r => /scene\//.test(r.name)).filter((r, i, all) => r.startTime < all[0].startTime + 3500).map(r => r.name.split("/").pop()) };
+      });
+      ok(Math.abs(s.sky[0] - s.cards[0]) < 1 && Math.abs(s.sky[1] - s.cards[1]) < 1, "it is exactly as wide as the cards", JSON.stringify([s.sky, s.cards]));
+      const share = (1 - Math.cos(Math.PI * (350 / 480))) / 2;
+      ok(Math.abs((s.sun[0] - s.dots[0]) / (s.dots[1] - s.dots[0]) - share) < .02, "the sun is as far along as the day is", JSON.stringify([s.sun, s.dots, share]));
+      ok(s.start[0] > s.btn[1], "its path starts clear of the button", JSON.stringify([s.btn, s.start]));
+      ok(!s.seal, "the rail's card steps aside for it");
+      ok(s.land === 1, "one picture is showing", String(s.land));
+      ok(s.asked.length === 2 && s.asked.every(n => /-day\.webp$/.test(n)), "and only this hour's were asked for as the app opened", s.asked.join(" "));
+
+      await goTab(p, "log");
+      const log = await p.evaluate(() => ({ name: document.getElementById("headTabName").textContent, sky: [".sky", ".quick-clock", ".sky-end", ".head-date"].filter(q => document.querySelector(q).getClientRects().length),
+        seal: !!document.querySelector(".rail .seal").getClientRects().length, h: document.querySelector("header.ledger-head").offsetHeight, bg: getComputedStyle(document.querySelector(".head-panel")).backgroundColor }));
+      ok(log.name === "Log" && !log.sky.length && log.seal && log.h <= 90 && log.bg === "rgba(0, 0, 0, 0)", "on another tab it is a plain heading again, and the rail's card is back", JSON.stringify(log));
+      await goTab(p, "overview");
+
+      // The line about notifications, kept (owner, 2026-12-29).
+      const line = await p.evaluate(() => {
+        const l = document.getElementById("pushLine"), before = document.querySelector(".head-panel").offsetHeight; l.hidden = false;
+        document.getElementById("pushLineText").textContent = "Notifications are off on this computer.";
+        const b = l.getBoundingClientRect(), f = document.querySelector(".head-panel").getBoundingClientRect(), s = document.querySelector(".head-sky").getBoundingClientRect();
+        const r = { in: b.left >= f.left && b.bottom <= f.bottom + 1 && b.top >= s.bottom - 1, grew: f.height - before, btn: document.getElementById("pushLineBtn").checkVisibility() };
+        l.hidden = true; return r;
+      });
+      ok(line.in && line.grew <= 40 && line.btn, "the line about notifications sits under the view, in the same frame", JSON.stringify(line));
+
+      // Somebody else's record.
+      await p.selectOption("#viewerSelect", omar.id);
+      await settle(p, 1600);
+      const o = await read(p);
+      ok(o.hello === "Omar Aziz" && o.label === "Leave at" && o.value === "4:00 PM" && o.sub === "In since 8:00 AM", "over Omar's record it is headed Omar and tells Omar's day", JSON.stringify(o));
+      ok(await p.evaluate(() => document.getElementById("qcClockBtn").disabled), "and the clock button is off");
+      ok(h.errors.length === 0, "computer: no script errors", h.errors.join(" | "));
+    } finally { await h.close(); }
+  }
+
+  // ---- Every hour, every width: the words can be read ------------------------------------
+  const TEXT = [".head-title", ".head-date", ".qc-label", ".qc-time", ".quick-clock-time .qc-date", ".sky-end"];
+  for(const [time, hour, entries] of [["06:20", "dawn", NONE], ["11:00", "day", OPEN], ["17:20", "sunset", DONE], ["21:00", "night", DONE], ["14:00", "sunset", [row("t", me, today, "05:30:00", "13:45:00")]]]){
+    for(const [name, viewport, lang] of [["1440", { width: 1440, height: 900 }], ["1000", { width: 1000, height: 800 }], ["phone", PHONE, "ar"], ["phone, on its side", { width: 740, height: 360 }]]){
+      const h = await at(time, { viewport, seed: seed(entries), beforeLoad: ({ page }) => lang && page.addInitScript(l => localStorage.setItem("attendance.language", l), lang) });
+      try {
+        await h.page.waitForFunction(() => document.querySelector(".sky-land.is-on") && !document.querySelector(".sky-rise"));
+        await h.page.addStyleTag({ content: ".sky *, .head-sky *{transition:none !important; animation:none !important;}" });
+        await settle(h.page, 300);
+        const now = await h.page.evaluate(() => document.documentElement.getAttribute("data-hour"));
+        ok(now === hour, `${time}: ${hour}${time === "14:00" ? ", because the day is done" : ""}`, now);
+        for(const mode of ["light", "dark"]){
+          await h.page.evaluate(m => document.documentElement.setAttribute("data-theme", m), mode);
+          const got = await contrast(h.page, TEXT), low = got.filter(g => g.ratio < (g.big ? 3 : 4.5));
+          ok(got.length >= 4 && !low.length, `${name}, ${time}, ${mode}: every word on the sky is legible`, low.map(g => g.s + " " + g.ratio.toFixed(2)).join(", ") || "found " + got.length);
+        }
+        ok(h.errors.length === 0, `${name}, ${time}: no script errors`, h.errors.join(" | "));
+      } finally { await h.close(); }
+    }
+  }
+
+  // ---- A phone ---------------------------------------------------------------------------
+  {
+    const h = await at("13:20", { viewport: PHONE, seed: seed(OPEN) });
+    const p = h.page;
+    try {
+      const w = await read(p);
+      ok(w.label === "Leave at" && w.value === "3:30 PM" && w.sub === "In since 7:30 AM" && !w.ends && !w.dateSeen, "a phone says when you can leave", JSON.stringify(w));
+      ok(!w.actions, "and leaves the clock to the round button in the bar");
+      const s = await p.evaluate(() => ({ sky: document.querySelector(".head-panel").getBoundingClientRect().toJSON(), cards: document.querySelector(".stats-row").getBoundingClientRect().top,
+        // Refresh is a pull on a phone; its button is 1px, for a screen reader.
+        small: [...document.querySelectorAll(".head-action")].filter(b => b.getClientRects().length).map(b => b.getBoundingClientRect()).filter(b => b.width > 1 && (b.width < 44 || b.height < 44)).length,
+        pic: getComputedStyle(document.querySelector(".head-sky")).getPropertyValue("--tall").trim(), side: document.documentElement.scrollWidth - innerWidth }));
+      ok(s.sky.left === 0 && s.sky.top === 0 && Math.abs(s.sky.width - PHONE.width) < 1 && s.pic === "1", "it is the whole top of the screen, with the tall picture", JSON.stringify(s));
+      ok(s.cards <= 330, "and the figures start in the top half", s.cards + "px");
+      ok(s.small === 0 && s.side <= 0, "the buttons on it keep 44px, and nothing runs off the side", JSON.stringify(s));
+      ok(h.errors.length === 0, "phone: no script errors", h.errors.join(" | "));
+    } finally { await h.close(); }
+  }
+  for(const width of [320, 360]){
+    const h = await at("13:20", { viewport: { width, height: 640 }, seed: seed(OPEN) });
+    try {
+      const s = await h.page.evaluate(() => { const t = document.querySelector(".head-title").getBoundingClientRect(), r = document.querySelector(".head-right").getBoundingClientRect();
+        return { clear: t.right <= r.left, side: document.documentElement.scrollWidth - innerWidth, word: document.querySelector(".hello").scrollWidth <= document.querySelector(".head-words").clientWidth + 1 }; });
+      ok(s.clear && s.side <= 0 && s.word, `${width}px: the greeting and an administrator's four buttons fit side by side`, JSON.stringify(s));
+    } finally { await h.close(); }
+  }
+
+  // ---- Arabic, read from the right -----------------------------------------------------------
+  {
+    const h = await at("13:20", { viewport: { width: 1440, height: 900 }, seed: seed(OPEN), beforeLoad: ({ page }) => page.addInitScript(() => localStorage.setItem("attendance.language", "ar")) });
+    try {
+      await settle(h.page, 600);
+      const w = await read(h.page);
+      ok(w.hello === "مساء الخير، Rana" && w.label === "الآن" && /^باقي /.test(w.sub) && /^الحضور /.test(w.start) && /^الانصراف /.test(w.end), "Arabic: every line of it", JSON.stringify(w));
+      const s = await h.page.evaluate(() => { const c = q => { const b = document.querySelector(q).getBoundingClientRect(); return b.left + b.width / 2; }; const dots = [...document.querySelectorAll(".sky-dot")].map(d => { const b = d.getBoundingClientRect(); return b.left + b.width / 2; });
+        const sky = document.querySelector(".head-sky").getBoundingClientRect(); return { time: c("#liveClock"), mid: sky.left + sky.width / 2, start: c("#skyStart"), end: c("#skyEnd"), dots }; });
+      ok(s.time > s.mid && s.start > s.end && s.dots[0] > s.dots[1], "Arabic: the words on the right, and the day runs to the left", JSON.stringify(s));
+      ok(Math.abs(s.start - s.dots[0]) < 40 && Math.abs(s.end - s.dots[1]) < 60, "Arabic: each end of the path has its own time by it", JSON.stringify(s));
+      ok(h.errors.length === 0, "Arabic: no script errors", h.errors.join(" | "));
+    } finally { await h.close(); }
+  }
+
+  // ---- The first day, and a record that will not load -------------------------------------------
+  {
+    const h = await at("09:10", { viewport: { width: 1280, height: 800 }, seed: seed([]) });
+    try {
+      const w = await read(h.page);
+      ok(w.sub === "Not clocked in yet" && !w.actions, "first day: the card has the clock button, so the sky has none", JSON.stringify(w));
+    } finally { await h.close(); }
+  }
+  {
+    const h = await at("09:10", { viewport: { width: 1280, height: 800 }, seed: seed(OPEN), beforeLoad: ({ backend }) => backend.fail("rest/v1/entries", { status: 500 }, 50) });
+    try {
+      await settle(h.page, 1500);
+      const w = await read(h.page);
+      ok(w.value === "9:10 AM" && w.sub === "", "a record that did not load: the time, and no claim that you are not in", JSON.stringify(w));
+    } finally { await h.close(); }
+  }
+
+  // ---- No picture ever comes ----------------------------------------------------------------------
+  {
+    const h = await at("13:20", { viewport: { width: 1280, height: 800 }, seed: seed(OPEN), beforeLoad: ({ page }) => page.route("**/scene/**", r => r.abort()) });
+    try {
+      await settle(h.page, 1200);
+      const s = await h.page.evaluate(() => ({ air: getComputedStyle(document.querySelector(".sky-air.is-day")).opacity, broken: document.querySelectorAll(".sky-land, .sky-rise").length, sun: !!document.querySelector(".sky-sun").getAttribute("transform") }));
+      ok(s.air === "1" && !s.broken && s.sun, "without pictures there is still a sky and a sun, and no broken image", JSON.stringify(s));
+      const low = (await contrast(h.page, TEXT)).filter(g => g.ratio < (g.big ? 3 : 4.5));
+      ok(!low.length, "and the words can still be read", low.map(g => g.s + " " + g.ratio.toFixed(2)).join(", "));
+      const odd = h.errors.filter(e => !/ERR_FAILED|Failed to load resource/.test(e));
+      ok(!odd.length, "with nothing reported as a fault", odd.join(" | "));
+    } finally { await h.close(); }
+  }
+
+  // ---- The movement ----------------------------------------------------------------------------------
+  // What the opening builds, and whether the metro ran, noted as it happens.
+  const watch = ({ page }) => page.addInitScript(() => {
+    window.__seen = { rises: 0, trains: [], pieces: 0 };
+    const animate = Element.prototype.animate;
+    Element.prototype.animate = function(k, o){
+      if(this.className === "sky-train") window.__seen.trains.push(k[0].transform < k[1].transform ? "out" : "in"), window.__seen.last = [parseFloat(k[0].transform.slice(11)), parseFloat(k[1].transform.slice(11))];
+      if(this.classList.contains("stat-card")) window.__seen.pieces++;
+      return animate.call(this, k, o);
+    };
+    document.addEventListener("DOMContentLoaded", () => new MutationObserver(l => l.forEach(m => m.addedNodes.forEach(n => { if(n.className === "sky-rise") window.__seen.rises++; })))
+      .observe(document.body, { childList: true, subtree: true }));
+  });
+  {
+    const h = await at("08:10", { viewport: { width: 1280, height: 800 }, seed: seed(NONE), beforeLoad: watch });
+    const p = h.page;
+    try {
+      await p.waitForFunction(() => window.__seen.rises === 1);
+      // Pressed while the towers are still coming up.
+      await p.click("#qcClockBtn");
+      await settle(p, 700);
+      const mine = h.backend.state.entries.filter(e => e.user_id === me.id && e.date === today);
+      ok(mine.length === 1 && !!mine[0].clock_in, "the clock button works while the towers rise", JSON.stringify(mine));
+      await p.waitForFunction(() => !document.querySelector(".sky-rise, .punch-flood"), null, { timeout: 8000 });
+      await settle(p, 400);
+      const s = await p.evaluate(() => Object.assign({ left: [...document.querySelectorAll(".sky-land")].filter(i => i.style.clipPath || i.style.transition).length }, window.__seen));
+      ok(s.rises === 1 && s.left === 0 && s.pieces === 4, "the opening plays once and leaves nothing behind", JSON.stringify(s));
+      ok(s.last && s.last[0] > s.last[1], "clocking in brings the metro into the station", JSON.stringify(s));
+      const w = await read(p);
+      ok(w.sub === "8h to go" || w.sub === "7h 59m to go", "and the sky answers with the day ahead", JSON.stringify(w));
+      await p.click("#qcClockBtn");
+      await p.waitForSelector(".punch-flood"); await p.waitForFunction(() => !document.querySelector(".punch-flood"), null, { timeout: 8000 });
+      await settle(p, 300);
+      const o = await p.evaluate(() => Object.assign({ hour: document.documentElement.getAttribute("data-hour") }, window.__seen));
+      ok(o.hour === "sunset" && o.last[0] < o.last[1], "clocking out sets the sun, and the metro leaves with you", JSON.stringify(o));
+      const shut = await p.evaluate(async () => { const b = document.getElementById("railFold"); b.click(); b.click(); b.click(); await new Promise(r => setTimeout(r, 900));
+        return { folded: document.documentElement.getAttribute("data-rail"), kept: localStorage.getItem("attendance.rail"), hush: document.documentElement.hasAttribute("data-hush"), name: b.getAttribute("aria-label"), seen: getComputedStyle(document.querySelector(".rail-item")).opacity }; });
+      ok(shut.folded === "folded" && shut.kept === "folded" && !shut.hush && shut.name === "Expand Menu" && shut.seen === "1", "the rail pressed three times in a hurry ends folded, and sharp", JSON.stringify(shut));
+      ok(h.errors.length === 0, "movement: no script errors", h.errors.join(" | "));
+    } finally { await h.close(); }
+  }
+  {
+    const h = await at("08:10", { viewport: { width: 1280, height: 800 }, seed: seed(NONE), beforeLoad: async ctx => { await ctx.page.emulateMedia({ reducedMotion: "reduce" }); await watch(ctx); } });
+    const p = h.page;
+    try {
+      await settle(p, 900);
+      await goTab(p, "log"); await goTab(p, "overview");
+      await p.click("#qcClockBtn");
+      await settle(p, 900);
+      const s = await p.evaluate(() => { document.getElementById("railFold").click(); return Object.assign({ hush: document.documentElement.hasAttribute("data-hush"), folded: document.documentElement.getAttribute("data-rail"), pic: document.querySelectorAll(".sky-land.is-on").length, drift: document.querySelector(".sky-cloud").getAnimations().length }, window.__seen); });
+      ok(!s.rises && !s.trains.length && !s.pieces && !s.drift && !s.hush && s.folded === "folded", "less motion: none of it moves", JSON.stringify(s));
+      const w = await read(p);
+      ok(s.pic === 1 && /to go$/.test(w.sub), "and all of it is there", JSON.stringify([s.pic, w.sub]));
+    } finally { await h.close(); }
+  }
+
+  console.log(`sky: ${pass} passed, ${fail} failed`);
+  if(fail){ failures.forEach(f => console.log("  ✗ " + f)); process.exit(1); }
+})().catch(e => { console.error(e); process.exit(1); });

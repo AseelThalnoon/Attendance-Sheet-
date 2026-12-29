@@ -449,9 +449,10 @@ ink at 55%, and today's cell now carries an ink border with a second ink ring
 and a 900-weight day number. A mark that is the only carrier of a fact is held
 to the same floor as the sentence that would have said it.
 
-**One Dark Region.** The rail is the only large dark surface. The quick-clock
-panel is the single deliberate exception, because clocking in is the primary
-action and it earns the emphasis. A third would flatten both.
+**One Dark Region.** The rail is the only large dark surface. The sky over the
+Overview is the single deliberate exception (until 2026-12-29 the clock panel it
+replaced), because the day and the clock are on it and it earns the emphasis. A
+third would flatten both.
 
 **Read the rule in the mirror for dark mode, and mind which token you reach
 for.** `--ink` is a near-black in light and a near-*white* in dark — it is a
@@ -465,10 +466,9 @@ phone screen, which is this rule inverted.
 
 Two sibling rules had it right all along (`.wl-dayhead.is-today b`,
 `.cal-cell.cal-today .cal-daynum`): **`--card`, not `#fff`** — the token that
-moves opposite `--ink` in both directions, at 12.1–13.2:1. The Today line is a
-different case: everything written on it is an on-dark token because it *is* the
-rail's status card at the widths where the rail is gone, so it takes `--rail`,
-which is dark in both modes by contract. `palette-contrast.js` now fails any
+moves opposite `--ink` in both directions, at 12.1–13.2:1. The Today line (gone
+since 2026-12-29) was a different case: everything written on it was an on-dark
+token, so it took `--rail`, which is dark in both modes by contract. `palette-contrast.js` now fails any
 rule that paints `#fff` on a `var(--ink)` background.
 
 The crop modal's scrim was the same mistake wearing a comment that denied it.
@@ -507,9 +507,9 @@ no-op in Switzer and a real fix if the stack ever falls back to a system face.
   screen with the portrait, day-types and roster panels — but a one-screen
   budget is a **grid** problem. Paying for it by shrinking one tab's type is
   how a scale stops being a scale.
-- **Page greeting** (700, 40px, `-.03em`): "Hello {name}" — 20px inside the
-  desktop frame, where the header is one compact line and the pixels belong to
-  the tab underneath it.
+- **Page greeting** (700, 30px, `-.02em`; 19px on a phone): "Good morning,
+  {name}", on the sky. Every other tab's heading is its name, 28px inside the
+  desktop frame and 20px on a phone.
 - **Card heading** (700, 21px, `-.025em`): no rule beneath, no bullet.
 - **Body** (400, 13–14px). Also covers the short explanatory sentence under a
   field or stat — a password rule, a settings hint, a section's own
@@ -934,7 +934,7 @@ Gilt Ledger's after the app itself no longer was.
 ### The sticky clock bar
 **The Overview's alone** (owner, 2026-11-23: "No need for the black dock on
 other than the overview on desktop"). It comes up only when the Overview's own
-clock panel has scrolled out of view, which happens on a window under 1100px
+clock, in the sky, has scrolled out of view, which happens on a window under 1100px
 wide that scrolls as a page; at desktop sizes the Overview fits the frame and
 the bar never shows. It used to ride along on every tab but Settings and Admin,
 a second full-width dark mass beside the rail on Log, Trends, Recap, Shortfall
@@ -956,7 +956,8 @@ spend. The reservation is 20px now and carries itself, so the footer is free to
 change. The Overview sits 12px lower and still takes its own step (32px).
 
 ### Today's status
-A small card in the rail's foot: a label and one large figure.
+A small card in the rail's foot: a label and one large figure. Not on the
+Overview, where the sky says it larger.
 It replaces the old wax-seal badge, keeping the job (one glanceable number for
 today) and dropping the skeuomorphism. Over/under status shows as a coloured
 left edge, never a tinted panel.
@@ -1000,16 +1001,39 @@ are worked: empty before the clock-in, full once they are made or the day is
 closed. The ring is a glance at what "Leave at" says in figures, so it carries
 no label and nothing depends on seeing it.
 
-### Today's status line
-The same fact as the rail's status card, for the widths where the rail is not on
-screen: a dark line at the top of the content column with an uppercase label and
-one large figure, hidden above 760px so it is never the same number twice. It
-exists because the top of a phone screen was a greeting and two notices — the
-one figure the person opened the app for was below the fold on every tab, at
-`firstContentTop: 438` on an 852px screen.
+### The sky
+The Overview's heading (2026-12-29, owner: "get something inspired from KAFD",
+then "more realistic", then "Do it" to a preview): Riyadh's financial district
+seen across the highway, in the light of the hour, with the greeting, the date
+and the clock on it. It replaced the clock panel at the foot of the Overview and
+the phone's dark Today line. `src/sky.js` draws it; "The sky" in the stylesheet
+is its look.
 
-An open shift is said here the same way as in the rail: "Leave at" with the
-time as the figure, and "In since 8:02 AM" under it.
+- **It is a picture, made for this app.** One 3D scene rendered under four
+  lights (dawn, day, sunset, night) in two shapes, 6.3 : 1 and 1.6 : 1, in
+  `scene/`. Shapes of buildings only: no signs, no logos, nobody's brand. The
+  sky behind the towers is a gradient and the sun is drawn, so the panel reads
+  before a picture arrives and without one.
+- **The sun is the day.** Its path runs from the clock-in to the time you can
+  leave, the walked part drawn solid. Once you have clocked out it is down and
+  the light is sunset's, whatever the hour; at night there is a moon.
+- **Its colours are the hour's, not the palette's**: the same in all seven
+  themes, light and dark. Everything on it is white, on shade or on `--glass`
+  (one near-black, declared on `.head-sky`). Only the Clock In button takes the
+  accent.
+- **Words are never on a bare picture.** `.sky-veil` shades the side and the
+  foot they stand on, and `tests/regression/sky.js` measures the pixels really
+  behind them, at every hour and width, against 4.5:1.
+- **It says one thing per screen.** On a computer: the time, and what is left
+  ("4h 3m to go"), with "In 7:23 AM" and "Leave 3:23 PM" at the ends of the
+  path; where those do not fit, "Leave at 3:23 PM" takes the line. On a phone:
+  "Leave at", the time, and when you came in, as the Today line did. Over
+  someone else's record: their name, and their day. No seconds, no year.
+- **On a phone it is the whole top of the screen**, about 300px, with no clock
+  button of its own: the round button in the bottom bar is always in reach. On
+  the first day its button steps aside for the card's.
+- Off the Overview the same element is the plain heading, and nothing of the
+  scene is on the page.
 
 ### The Overview grid
 Four figures across the top; the portrait, the month's shape and what is coming up
@@ -1044,9 +1068,9 @@ greeting had already said. With a photo the card stays, and it always stays when
 an admin is looking at someone else's record, where it says whose days are about
 to be edited.
 
-On a phone the header is one row on every tab, the Overview included, and above
-760px the heading names the tab ("Log", "Recap") rather than greeting on all
-of them.
+On a phone the header is one row on every tab, the Overview included (there on
+the sky, and without the initials under 380px), and the heading names the tab
+("Log", "Recap") rather than greeting on all of them.
 
 **Coming up, not who is in** (2026-12-27, owner's decision). The third card was
 "In today": who had clocked in, in the order they arrived, on everyone's screen.
@@ -1075,7 +1099,7 @@ On the Overview the big control stopped being the ring on 2026-11-17: it opened
 the hand-entry form under a sentence telling the reader to clock in. It is the
 clock itself now — the bottom bar's round button at the same size and in the
 same fills, gold to clock in, ink while the first shift is open — painted with
-the other clock surfaces, and the clock panel's own button steps aside while
+the other clock surfaces, and the sky's own button steps aside while
 the card shows it. Hand entry is the second link, "Add a past day by hand".
 The card also lasts through the first shift instead of ending at the first
 clock-in, which used to swap it for a row of zeros at the moment someone had
@@ -1746,9 +1770,28 @@ happened" block in index.html):
   simply made). The system's own light/dark switch is not the person's
   action and stays a plain change.
 
-All of it is transform and opacity (and that one background fade), at the
-existing duration and easing tokens, and none of it runs under reduced
-motion: the blanket rule stops the CSS, and the script-driven motions check
+**The larger movement** (2026-12-29, from two recordings the owner sent and a
+preview they approved). Blur is allowed since then, on things arriving or
+making way, never on something being read:
+
+- **Opening the app** is the second of the two large animations, beside the
+  punch. The towers come up from behind the road one after another, about two
+  seconds in all, after dark with their windows coming on; the sun goes to its
+  place; a metro leaves the station. The words are there in under half a second
+  and every button works from the start. Once per opening, never on coming back
+  to the Overview.
+- **A tab opened** brings its cards up one after another out of a soft blur,
+  38ms apart; rows of a table 18ms apart and without the blur, the first sixteen
+  only (`arrive()` in src/motion.js).
+- **The rail folding** blurs what is on it away, stretches, and sharpens in its
+  new shape, half a second in all. The choice is saved at the press.
+- **A punch** is answered by the sky once the flood has cleared: clocking in
+  brings the metro into the station, clocking out sets the sun and sends it off.
+- Light and dark melt into each other over .6s.
+
+All of it is transform, opacity and blur (and that one background fade), at the
+existing duration and easing tokens or the lengths given here, and none of it
+runs under reduced motion: the blanket rule stops the CSS, and the script-driven motions check
 for themselves, since that rule cannot reach them. A saved day is still
 brought into view and marked there, without the fade.
 
@@ -1760,11 +1803,11 @@ seconds in all — out in half a second, held for one, back in under half. A
 clock-in floods in the accent, a clock-out in the positive pair; both are pairs
 the palette tool already measures, with the mark drawn as the same pair turned
 over. On a phone it takes the screen. Above 760px it stays inside the Overview's
-clock panel or the sticky bar, and in the panel its three lines carry the
-panel's own three classes, so the live clock appears to freeze into the recorded
-time. A tap sends it away, and nothing under it can be pressed while it is up.
-This is the one place motion is this large, because it is the one moment the app
-exists for. It is not built at all under reduced motion: the note and the toast
+sky or the sticky bar, and in the sky its three lines carry the clock's own
+three classes and stand where they do, so the live clock appears to freeze into
+the recorded time. A tap sends it away, and nothing under it can be pressed
+while it is up. Motion is this large here because it is the one moment the app
+exists for; the opening is the only other. It is not built at all under reduced motion: the note and the toast
 remain the confirmation, and remain the only spoken one.
 
 A clock-out's message carries Undo (added 2026-11-17), the same text button a
@@ -1772,8 +1815,8 @@ delete's does, and on a phone it waits for the flood to clear rather than spend
 two of its eight seconds under it. Messages rise above the phone's bottom bar
 and its raised clock button instead of sitting on them.
 
-Notifications off on this device are said by one line across the bottom of the
-Overview's clock panel, in the panel's quiet text colour with an underlined
+Notifications off on this device are said by one line under the Overview's sky,
+in the same frame, on `--rail` in the quiet on-dark colour with an underlined
 text button (Turn On, How, or How to Allow) and a × that hides it for thirty
 days. The dialog that used to open on every launch comes once per device, after
 the first clock-in there (owner's decision, 2026-11-17).
@@ -1807,7 +1850,7 @@ still play under reduced motion.
 
 ### Don't
 - **Don't** add a second large dark region *in a light palette*. The rail is the
-  dark; the quick-clock panel is the one exception. In a dark palette the
+  dark; the sky over the Overview is the one exception. In a dark palette the
   question is elevation instead: a new surface joins the ladder or it does not
   exist.
 - **Don't** set text in an accent fill (lime, mint, blush and their equivalents)
@@ -1827,7 +1870,7 @@ still play under reduced motion.
   **The ink ramp is two different things**.
 - **Don't** put a hardcoded light surface on anything that is not dark in both
   modes. Most of the stylesheet's `rgba(255,255,255,…)` values are safe because
-  they live on the rail, the quick-clock, the sticky bar or the bulk toolbar.
+  they live on the rail, the sky, the sticky bar or the bulk toolbar.
   The two that were not — the portrait plate and the console nav's hover —
   each went invisible in dark, in a different way.
 - **Don't** put an organisation-wide theme back. The palette belongs to the

@@ -597,7 +597,7 @@ function ok(cond, name, detail){
           shown: document.getElementById("reminderBanner").classList.contains("show"),
           title: document.getElementById("reminderTitle").textContent,
           button: btn ? btn.textContent : null,
-          leaveAt: (document.getElementById("todayLineValue") || {}).textContent || null
+          leaveAt: document.getElementById("sealValue").textContent
         };
       });
       await ctx.close();
@@ -637,12 +637,12 @@ function ok(cond, name, detail){
       streak: document.getElementById("streak").textContent,
       dots: Array.from(document.querySelectorAll("#streakMeterSegs i")).map(i => i.classList.contains("is-on") ? 1 : 0).join(""),
       today: document.getElementById("sealValue").textContent,
-      todayLine: (document.getElementById("todayLineValue") || {}).textContent || null,
+      sky: document.getElementById("skySub").textContent,
       person: (document.getElementById("personStatus") || {}).textContent || null
     }));
     ok(ov.streak === "5d" && ov.dots === "0000011111",
       "untimed: remote and trip days keep the streak going (5 days, five dots)", JSON.stringify(ov));
-    ok(ov.today === "Remotely" && ov.todayLine === "Remotely" && ov.person === "Remotely",
+    ok(ov.today === "Remotely" && ov.sky === "Remotely" && ov.person === "Remotely",
       "untimed: today's figure and the person card name the remote day, not 0h or Not logged today", JSON.stringify(ov));
 
     const team = await page.evaluate(async () => {

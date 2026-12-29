@@ -68,7 +68,7 @@ const hm = m => pad(Math.floor(m / 60)) + ":" + pad(m % 60);
       // Folded, a laptop's page is wider than the 1280px the cards stop at.
       await p.setViewportSize({ width: 1440, height: 800 });
       await settle(p, 500);
-      const edges = await p.evaluate(() => { const m = document.querySelector("main"); return [document.querySelector(".head-titles").getBoundingClientRect().left, m.getBoundingClientRect().left + parseFloat(getComputedStyle(m).paddingLeft)].map(Math.round); });
+      const edges = await p.evaluate(() => { const m = document.querySelector("main"); return [document.querySelector(".head-panel").getBoundingClientRect().left, m.getBoundingClientRect().left + parseFloat(getComputedStyle(m).paddingLeft)].map(Math.round); });
       ok(edges[0] === edges[1], "the heading still starts where the cards do", edges.join());
       await p.setViewportSize({ width: 1280, height: 800 });
       await settle(p, 500);

@@ -39,7 +39,7 @@
 // The suffix is also the release's build label: index.html loads
 // "app.js?v=<suffix>", crash reports carry it, and tests/regression/
 // crash-handler.js fails when the two differ.
-const CACHE_NAME = "attendance-ledger-shell-v85";
+const CACHE_NAME = "attendance-ledger-shell-v86";
 
 // A fingerprint of every file in SHELL_FILES, as it was when this release was
 // stamped. The worker does not read it. It is here so that this file's bytes
@@ -48,7 +48,7 @@ const CACHE_NAME = "attendance-ledger-shell-v85";
 // moves the label on and writes the new value. With the old network-first
 // worker a forgotten bump cost only the offline copy; now it would leave every
 // installed copy of the app on the previous release.
-const SHELL_FINGERPRINT = "4f968b7fb008d3bc";
+const SHELL_FINGERPRINT = "5804c4e793dad0c1";
 
 // Every file needed to boot. Both "./" and "./index.html" are listed: the app is
 // served from a directory root on GitHub Pages, so a navigation request arrives
@@ -81,6 +81,7 @@ const SHELL_FILES = [
   "./src/recap-view.js",
   "./src/schedule.js",
   "./src/sidebar.js",
+  "./src/sky.js",
   "./src/storage.js",
   "./src/time.js",
   "./src/upcoming.js",
@@ -151,7 +152,7 @@ const AVATAR_CACHE = "attendance-avatars-v1";
 self.addEventListener("activate", (event) => {
   event.waitUntil(
     caches.keys().then((keys) =>
-      Promise.all(keys.filter((k) => k !== CACHE_NAME && k !== AVATAR_CACHE).map((k) => caches.delete(k)))
+      Promise.all(keys.filter((k) => k !== CACHE_NAME && k !== AVATAR_CACHE && k !== SCENE_CACHE).map((k) => caches.delete(k)))
     ).then(() => self.clients.claim())
   );
 });
@@ -160,6 +161,11 @@ self.addEventListener("activate", (event) => {
 const SHELL_PATHS = new Set(SHELL_FILES.map((f) => new URL(f, self.location.href).pathname));
 const APP_ROOT = new URL("./", self.location.href).pathname;
 const APP_ENTRIES = new Set([APP_ROOT, APP_ROOT + "index.html"]);
+// The pictures of the sky (src/sky.js), saved as they are first shown and kept
+// from one release to the next: they are 100KB each and do not change with the
+// app. A picture that does change needs a new file name.
+const SCENE_CACHE = "attendance-ledger-scene";
+const SCENE_ROOT = APP_ROOT + "scene/";
 
 function cachedShell(){
   return caches.open(CACHE_NAME).then((cache) =>
@@ -202,9 +208,11 @@ self.addEventListener("fetch", (event) => {
   // two are one release. ignoreSearch, because index.html asks for
   // "app.js?v=..." while the copy is saved under the bare path. The network is
   // asked only for a file that is somehow missing, and the answer fills the gap.
-  if (SHELL_PATHS.has(url.pathname)) {
+  // The sky's pictures are answered the same way, from a store of their own.
+  const scene = url.pathname.startsWith(SCENE_ROOT);
+  if (scene || SHELL_PATHS.has(url.pathname)) {
     event.respondWith((async () => {
-      const cache = await caches.open(CACHE_NAME);
+      const cache = await caches.open(scene ? SCENE_CACHE : CACHE_NAME);
       const hit = await cache.match(req, { ignoreSearch: true });
       if (hit) return hit;
       try {

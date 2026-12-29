@@ -1042,7 +1042,7 @@ async function run(){
   }
 
   // ---- An open shift says when you can leave --------------------------------
-  // The rail card, the phone's Today line and the sticky bar used to show
+  // The rail card, the phone's sky and the sticky bar used to show
   // hours so far and time to go. They show the time to leave now: clock-in
   // plus the day's target (owner, 2026-11-18), and when the shift began.
   {
@@ -1057,7 +1057,7 @@ async function run(){
       label: document.getElementById("sealLabel").textContent,
       value: document.getElementById("sealValue").textContent,
       sub: document.getElementById("sealSub").hidden ? "" : document.getElementById("sealSub").textContent,
-      line: document.getElementById("todayLineLabel").textContent + " " + document.getElementById("todayLineValue").textContent,
+      line: document.getElementById("skyEnd").textContent,
       sticky: document.getElementById("stickyClockShift").textContent
     }));
     const shiftFrom = async inMin => {
@@ -1079,10 +1079,10 @@ async function run(){
     const leave = twelve(hhmm(inMin + 480)), since = twelve(hhmm(inMin));
     ok(early.label === "Leave at" && early.value === leave && early.sub === "In since " + since,
       "an open shift shows when you can leave (clock-in plus the day's hours), and when it began", JSON.stringify(early));
-    ok(early.line === "Leave at " + leave && early.sticky === "In since " + since + " · Leave at " + leave,
-      "the phone's Today line and the sticky bar say the same", JSON.stringify(early));
+    ok(early.line === "Leave " + leave && early.sticky === "In since " + since + " · Leave at " + leave,
+      "the end of the sun's path and the sticky bar say the same", JSON.stringify(early));
     ok(!/to go|\dh \d+m$/.test(early.sub + early.value),
-      "and neither hours so far nor time to go is shown", JSON.stringify(early));
+      "and the card shows neither hours so far nor time to go", JSON.stringify(early));
     ok(early.errors.length === 0, "open shift readout: no script errors", early.errors.join(" | "));
 
     // Nine hours in: the hours are done.
@@ -1670,6 +1670,12 @@ async function run(){
       `found ${portraitRules.length}`);
     ok(missing.length === 0, "every portrait-relevant header.ledger-head breakpoint reserves the top safe area",
       missing.map(r => r.text).join("\n     "));
+    // On the Overview the heading is the sky: beside the rail its frame makes
+    // the room, and on a phone, where it is the top of the screen, it does.
+    const sky = html.match(/body:not\(\.head-compact\) \.ledger-head\{[^}]*\}/g) || [];
+    ok(sky.length === 3 && sky.slice(0, 2).every(r => r.includes("safe-area-inset-top")) && /padding:0;/.test(sky[2]) &&
+       /body:not\(\.head-compact\) \.head-sky\{padding:calc\(16px \+ env\(safe-area-inset-top\)\)/.test(html),
+      "and so does the sky", sky.join("\n     "));
     // The selector moved when the sign-in screen became two columns. It cannot
     // be .auth-screen any more: that is now the grid holding both the ink panel
     // and the form column, and padding there would inset the panel too, which
@@ -1930,7 +1936,7 @@ async function run(){
   // message. Until 2026-11-17 it was asked in a dialog on every launch and
   // every return after a real absence; the owner changed that. Now the dialog
   // comes once per person per device, straight after their first clock-in
-  // there, and the rest of the time a line in the Overview's clock panel says
+  // there, and the rest of the time a line under the Overview's sky says
   // notifications are off and carries the button.
   {
     // A device that can receive push. The harness blocks the real service
@@ -1992,7 +1998,7 @@ async function run(){
     ok(!(await dialog(h.page)), "a device without notifications is not asked at launch");
     const quiet = await line(h.page);
     ok(!!quiet && /off on this device/.test(quiet.text) && quiet.button === "Turn On",
-      "the clock panel says notifications are off here, with Turn On", JSON.stringify(quiet));
+      "the Overview says notifications are off here, with Turn On", JSON.stringify(quiet));
 
     const awayFor = ms => h.page.evaluate(ms => {
       const set = v => Object.defineProperty(document, "visibilityState", { configurable: true, get: () => v });
@@ -2428,7 +2434,7 @@ async function run(){
       "it clocks in, and says so", JSON.stringify(card));
     ok(card.w >= 44 && card.h >= 44, "it clears the touch floor", `${card.w}x${card.h}`);
     ok(card.hit, "nothing is sitting on top of it");
-    ok(!card.panelButtonShown, "the clock panel's own button steps aside while the card shows it");
+    ok(!card.panelButtonShown, "the sky's own button steps aside while the card shows it");
 
     const modal = await h.page.evaluate(async () => {
       const hand = document.getElementById("firstRunHandBtn");

@@ -162,6 +162,15 @@ async function boot(browser, server, query){
   return {ctx, page, errors};
 }
 
+// The height of the page's heading on a tab other than the Overview, whose
+// heading is the sky (sky.js).
+const headerOnLog = page => page.evaluate(() => {
+  document.querySelector('.tab-btn[data-tab="log"]').click();
+  const h = Math.round(document.querySelector("header.ledger-head").getBoundingClientRect().height);
+  document.querySelector('.tab-btn[data-tab="overview"]').click();
+  return h;
+});
+
 (async () => {
   const server = http.createServer((req, res) => {
     let u = req.url.split("?")[0];
@@ -284,8 +293,7 @@ async function boot(browser, server, query){
       };
     });
     ok(!s.menu && !s.menuBtn, "the header overflow menu is gone", JSON.stringify(s));
-    const deskHeader = await page.evaluate(() => Math.round(
-      document.querySelector("header.ledger-head").getBoundingClientRect().height));
+    const deskHeader = await headerOnLog(page);
     ok(deskHeader <= 130, "the header stays under 130px on a laptop", `${deskHeader}px`);
     ok(s.userChipGone, "the header name chip is gone — the rail already shows it", JSON.stringify(s));
     ok(s.fallbackHidden && s.fallbackButtons,
@@ -368,8 +376,7 @@ async function boot(browser, server, query){
     // The header was eating a third of a phone screen before any attendance
     // showed. These are the budgets it was trimmed to; they are the point of
     // the change, so they are asserted rather than eyeballed once.
-    const phone = await page.evaluate(() => Math.round(
-      document.querySelector("header.ledger-head").getBoundingClientRect().height));
+    const phone = await headerOnLog(page);
     ok(phone <= 200, "the header stays under 200px on a phone", `${phone}px`);
     await page.setViewportSize({width: 1280, height: 900});
     await page.waitForTimeout(150);

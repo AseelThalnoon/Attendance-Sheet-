@@ -49,13 +49,14 @@ a file copy"; see README, **Publishing**).
   of the panel 2026-11-17), because it says the figures on screen cannot be
   trusted and has to be where they are.
 - Notifications are asked for once per person per device, in a dialog straight
-  after their first clock-in there; otherwise a quiet line in the Overview's
-  clock panel says they are off and carries the button (owner's decision,
+  after their first clock-in there; otherwise a quiet line under the Overview's
+  sky says they are off and carries the button (owner's decision,
   2026-11-17, replacing "ask on every open until they are on").
 - Offline is scoped to punches and nothing else: a clock-in/out made with no
   connection is queued on the device and uploads when the connection returns.
   Hand-entered days, settings changes and admin actions still require a
-  connection. The service worker caches the shell only, and opens the app from
+  connection. The service worker caches the shell (and the
+  sky's pictures, as they are shown) only, and opens the app from
   that copy at once rather than asking the network first (decided 2026-11-15;
   a new release is taken at a safe moment, never mid-task). The signed-in
   person's own record is kept on the device so the app opens straight into it

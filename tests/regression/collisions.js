@@ -66,7 +66,9 @@ const SCAN = () => {
     return false;
   };
 
-  const all = Array.from(document.querySelectorAll("body *")).filter(vis);
+  // Not the sky's scenery: it is larger than its frame, which clips it, and
+  // the words over it are not part of it.
+  const all = Array.from(document.querySelectorAll("body *")).filter(el => vis(el) && !el.closest(".sky"));
 
   all.forEach(el => {
     const r = el.getBoundingClientRect();
