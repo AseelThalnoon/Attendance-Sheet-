@@ -77,7 +77,8 @@ const EID = ["2027-03-07", "2027-03-08", "2027-03-09", "2027-03-10", "2027-03-11
     .find(r => r.querySelector(".cu-title").textContent === name).querySelector(`[data-act="${a}"]`).click(), [name, a]);
   const held = (h, date) => h.backend.state.entries.filter(x => x.date === date).map(x => x.user_id === omar.id ? "omar " + x.type + " " + x.note : x.type).sort().join(", ");
   const undo = p => p.evaluate(() => [...document.querySelectorAll(".toast-action")].pop().click());
-  const dialog = async p => { await p.waitForSelector(".modal-overlay .modal-confirm"); return text(p, ".modal-overlay .modal-card"); };
+  // .show: a question just answered is still on the page while it fades out.
+  const dialog = async p => { await p.waitForSelector(".modal-overlay.show .modal-confirm"); return text(p, ".modal-overlay.show .modal-card"); };
 
   for(const [label, viewport] of [["desktop", DESKTOP], ["phone", PHONE]]){
     const h = await open(viewport), p = h.page;
@@ -97,7 +98,7 @@ const EID = ["2027-03-07", "2027-03-08", "2027-03-09", "2027-03-10", "2027-03-11
       await act(p, "Founding Day", "mark");
       let said = await dialog(p);
       ok(/Founding Day \(Public Holiday\) for all 4 people, on Feb 22, 2027/.test(said) && /replaces 1 other day already logged/.test(said), `${label}: the question says which day, for whom, and what it replaces`, said);
-      await p.click(".modal-overlay .modal-confirm");
+      await p.click(".modal-overlay.show .modal-confirm");
       await until(() => rows(p), v => /Everyone/.test(v[0]));
       ok(held(h, "2027-02-22") === "holiday, holiday, holiday, omar holiday Founding Day" && (await rows(p))[0] === "Founding Day: Monday, Everyone",
         `${label}: one tap marks it for the four who work here`, held(h, "2027-02-22"));
@@ -110,7 +111,7 @@ const EID = ["2027-03-07", "2027-03-08", "2027-03-09", "2027-03-10", "2027-03-11
       await act(p, "Eid al-Fitr", "add");
       said = await dialog(p);
       ok(/Add 1 person\?/.test(said) && /for 1 person, from .*5 days/.test(said), `${label}: Add is about the one who joined since`, said);
-      await p.click(".modal-overlay .modal-confirm");
+      await p.click(".modal-overlay.show .modal-confirm");
       await until(() => rows(p), v => /Everyone/.test(v[1]));
       ok(h.backend.state.entries.filter(x => x.user_id === neda.id && EID.includes(x.date) && x.note === "Eid al-Fitr").length === 5, `${label}: and gives them the same five days`);
 
@@ -119,7 +120,7 @@ const EID = ["2027-03-07", "2027-03-08", "2027-03-09", "2027-03-10", "2027-03-11
       await act(p, "Eid al-Fitr", "remove");
       said = await dialog(p);
       ok(/Remove Eid al-Fitr\?/.test(said) && /all 4 people/.test(said), `${label}: Remove says what goes and for whom`, said);
-      await p.click(".modal-overlay .modal-confirm");
+      await p.click(".modal-overlay.show .modal-confirm");
       await until(() => rows(p), v => /Expected/.test(v[1]));
       ok(eid() === 0 && (await rows(p))[1] === "Eid al-Fitr: Tuesday, Expected", `${label}: the days come off everyone, and the Eid is expected again`, eid() + " " + (await rows(p))[1]);
       await undo(p);
@@ -129,10 +130,10 @@ const EID = ["2027-03-07", "2027-03-08", "2027-03-09", "2027-03-10", "2027-03-11
       // Recorded hours are never touched unless said.
       await act(p, "National Day", "mark");
       ok(/already contain recorded hours/.test(await dialog(p)), `${label}: hours on the day are asked about first`);
-      await p.click(".modal-overlay .modal-cancel");
+      await p.click(".modal-overlay.show .modal-cancel");
       said = await until(() => dialog(p), v => /Mark for everyone/.test(v));
       ok(/1 day with recorded hours stays as it is/.test(said), `${label}: and left alone unless said otherwise`, said);
-      await p.click(".modal-overlay .modal-confirm");
+      await p.click(".modal-overlay.show .modal-confirm");
       await until(() => rows(p), v => /3 of 4/.test(v[3]));
       const worked = h.backend.state.entries.find(x => x.user_id === lina.id && x.date === "2027-09-23");
       ok(worked.clock_in === "08:00:00" && worked.type === "regular", `${label}: the hours are still there`, JSON.stringify(worked));
@@ -144,7 +145,7 @@ const EID = ["2027-03-07", "2027-03-08", "2027-03-09", "2027-03-10", "2027-03-11
       await p.fill("#bulkApplyToDate", "2027-05-18");
       await p.click("#bulkApplyBtn");
       await dialog(p);
-      await p.click(".modal-overlay .modal-confirm");
+      await p.click(".modal-overlay.show .modal-confirm");
       seen = await until(() => rows(p), v => /May 16/.test(v[2]));
       ok(seen[2] === "Eid al-Adha: May 16 – May 18, 3 days, Everyone", `${label}: and the days chosen take its place`, seen[2]);
       ok(!h.backend.state.entries.some(x => x.user_id === left.id), `${label}: nothing is written for a deactivated account`);
@@ -163,9 +164,9 @@ const EID = ["2027-03-07", "2027-03-08", "2027-03-09", "2027-03-10", "2027-03-11
       for(const [name, a] of [["يوم التأسيس", "mark"], ["عيد الفطر", "add"], ["عيد الفطر", "remove"]]){
         await act(p, name, a);
         await dialog(p);
-        ok(!await latin(".modal-overlay .modal-card"), `Arabic: the question for ${a}`, await text(p, ".modal-overlay .modal-card"));
+        ok(!await latin(".modal-overlay.show .modal-card"), `Arabic: the question for ${a}`, await text(p, ".modal-overlay.show .modal-card"));
         const n = await p.evaluate(() => document.querySelectorAll(".toast").length);
-        await p.click(".modal-overlay .modal-confirm");
+        await p.click(".modal-overlay.show .modal-confirm");
         await until(() => p.evaluate(() => document.querySelectorAll(".toast").length), v => v > n);
         await settle(p, 300);
         ok(!await latin("#toastStack"), `Arabic: the message for ${a}`, await text(p, "#toastStack"));
