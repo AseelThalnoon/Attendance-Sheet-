@@ -106,6 +106,16 @@ const TEXT_TOKENS = ["ink", "muted", "muted-2", "gold-deep", "ink-600"];
 const FILL_TOKENS = ["ink-950", "ink-900", "ink-800", "ink-700"];
 const STATUS_TOKENS = ["positive", "negative", "excused", "warn", "info"];
 
+// How much of the rail's own colour its glass keeps where it is thinnest, read
+// from the stylesheet so that thinning the glass is measured, not assumed.
+const glassRule = html.match(/\.rail\{[^}]*?linear-gradient\(color-mix\(in srgb, var\(--rail\) (\d+)%, transparent\)/);
+const HOURS = [...html.matchAll(/--hour-[ab]:(#[0-9A-F]{6})/gi)].map(m => m[1]);
+ok(HOURS.length === 8, "four parts of the day, two lights each", HOURS.join());
+ok(!!glassRule, "the rail's glass states how much of --rail it keeps");
+const GLASS_THIN = glassRule ? +glassRule[1] / 100 : 0;
+ok(/\.bottom-nav\{[^}]*color-mix\(in srgb, var\(--card\) 86%, transparent\)/.test(html), "the phone bar is the card at 86%");
+ok((html.match(/color:color-mix\(in srgb, var\(--ink\) 82%, transparent\)/g) || []).length >= 2, "the phone bar's words are ink at 82%");
+
 for(const mode of ["light", "dark"]){
   const set = mode === "light" ? light : dark;
   for(const id of PALETTES){
@@ -164,6 +174,32 @@ for(const mode of ["light", "dark"]){
       const w = worstOn(t[token], [t.rail, railWash]);
       ok(w.c >= 4.5, `${label}: --${token} clears 4.5:1 on the rail and on the rail's 6% wash`,
         `${w.c.toFixed(2)}:1 on ${w.g}`);
+    }
+
+    // Since 2026-12-29 the rail is glass: what shows through it is the light of
+    // the hour, blurred, and the canvas between. Measured over the canvas and
+    // over each of the eight lights, at the glass's thinnest point, and the
+    // worst of the nine is the one that has to pass.
+    if(t.rail && t["gold-on-dark"]){
+      const word = (g, a) => contrast(over(g, "#FFFFFF", a), g), pane = g => over(g, "#FFFFFF", .16);
+      const icon = over(t["gold-on-dark"], "#FFFFFF", .45);
+      const worst = (what, need, f) => {
+        const g = HOURS.map(h => over(t.paper, h, .8)).concat(t.paper).map(b => over(b, t.rail, GLASS_THIN)).sort((a, b) => f(a) - f(b))[0];
+        ok(f(g) >= need, `${label}: ${what}`, `${f(g).toFixed(2)}:1 on ${g}`);
+      };
+      worst("the rail's words read through its glass", 4.5, g => word(g, .84));
+      worst("today's status reads on its card in the glass", 4.5, g => word(over(g, "#FFFFFF", .08), .84));
+      worst("the current page reads on its pane", 4.5, g => contrast("#FFFFFF", pane(g)));
+      worst("the current page's icon shows on its pane", 3, g => contrast(icon, pane(g)));
+      worst("the focus ring shows on the glass", 3, g => contrast(t["gold-on-dark"], g));
+    }
+    // The phone's bar is the card at 86%, and the whole page passes under it:
+    // measured over white and over the darkest surface the app draws.
+    if(t.card && t.ink && t["ink-950"]){
+      for(const under of ["#FFFFFF", t["ink-950"]]){
+        const bar = over(under, t.card, .86), c = contrast(over(bar, t.ink, .82), bar);
+        ok(c >= 4.5, `${label}: the phone bar's words read over ${under}`, `${c.toFixed(2)}:1 on ${bar}`);
+      }
     }
 
     // The accent where the Fill-Only Rule is deliberately broken.
@@ -255,9 +291,9 @@ for(const mode of ["light", "dark"]){
 
 // The dark theme's hairlines are what the relaxed rail/canvas step above is
 // backed by, so their absence is a real regression rather than a style nit.
-// border-inline-end since Arabic (2026-11-22): the edge between the rail and
-// the page, which is the rail's right in English and its left in Arabic.
-ok(/html\[data-theme="dark"\][^{]*\.rail\s*\{[^}]*border-(?:right|inline-end)/.test(html),
+// The whole border since the rail became a pane of glass standing clear of the
+// window (2026-12-29); before that, only the side the page met.
+ok(/html\[data-theme="dark"\][^{]*\.rail\s*\{[^}]*border-color/.test(html),
   "dark mode draws the rail's edge");
 ok(/html\[data-theme="dark"\][^{]*\.card[\s\S]{0,120}?border-color/.test(html),
   "dark mode draws the card's edge");
@@ -291,6 +327,14 @@ ok(/html\[data-theme="light"\]\{color-scheme:light;\}/.test(html),
   ok(offenders.length === 0,
     "no rule paints #fff on a var(--ink) background (use --card: --ink flips in dark)",
     offenders.join(" | "));
+}
+
+// A comment holding the characters that end one closes early, and the rest of it
+// swallows the next declaration whole. That is how --radius-pill came to be
+// written down and never defined, and every pill that asked for it was square.
+{
+  const css = html.slice(html.indexOf("<style>"), html.indexOf("</style>")).replace(/\/\*[\s\S]*?\*\//g, "");
+  ok(css.indexOf("*/") === -1, "no comment in the stylesheet ends early");
 }
 
 // prefers-reduced-motion must STOP the infinite animations, not speed them up.

@@ -81,6 +81,16 @@
   root.setAttribute("data-theme", resolve(mode));
   root.setAttribute("data-theme-mode", mode);
 
+  // The sidebar's two: the part of the day its light follows, and whether this
+  // device keeps it folded to its icons. Both change what the first paint looks
+  // like, the fold by 160px of width. src/sidebar.js carries on from here with
+  // the same hours and the same key.
+  var hour = new Date().getHours();
+  root.setAttribute("data-hour", hour < 5 || hour >= 19 ? "night" : hour < 8 ? "dawn" : hour < 16 ? "day" : "sunset");
+  try {
+    if (window.localStorage.getItem("attendance.rail") === "folded") root.setAttribute("data-rail", "folded");
+  } catch (e) { /* open stands */ }
+
   // The language, for the same reason as the palette: set before the first
   // paint, or an Arabic reader watches the page lay itself out left to right
   // and then flip. Each person chooses in Settings (owner's decision,

@@ -308,7 +308,7 @@
     --radius:22px;
     /* DESIGN.md has declared a `pill: 99px` step all along and the stylesheet
        never had a name for it — nineteen rules say `border-radius:99px`
-       instead. Same shape of drift as the --ink-*/--teal-* one this system
+       instead. Same shape of drift as the --ink and --teal one this system
        already fixed once: a step the colour contract names that a grep cannot
        find. The token exists now and new work uses it; the nineteen literals
        are left alone deliberately, as a mechanical sweep unrelated to the
@@ -1269,7 +1269,7 @@
      mode where shadows do not read, not an abandonment of it. */
   html[data-theme="dark"] .card,
   html[data-theme="dark"] .stat-card{border-color:var(--line-soft);}
-  html[data-theme="dark"] .rail{border-inline-end:1px solid var(--line);}
+  html[data-theme="dark"] .rail{border-color:var(--line);}
 
   /* The two hardcoded light fills that sit on a surface which flips.
      Most of this stylesheet's rgba(255,255,255,…) values are safe without a
@@ -1292,6 +1292,20 @@
      Hardcoded at 62% white that lift became a near-white bar under near-white
      text, so the row you were pointing at was the one you could not read. */
   html[data-theme="dark"] .console-nav-item:hover{background:rgba(255,255,255,.07);}
+
+  /* The light of the hour (2026-12-29, owner: "I really like the glass
+     sidebar"). Two colours of the sky for each part of the day, laid behind
+     the glass rail; html[data-hour] is set by theme-boot.js before the first
+     paint and kept by src/sidebar.js. The same in all seven palettes: they
+     are the sky's colours, not the theme's. */
+  :root{
+    --rail-w:232px; --rail-edge:14px;
+    --hour-a:#5F8CB3; --hour-b:#B98A57;
+  }
+  html[data-hour="dawn"]{--hour-a:#7D6A9E; --hour-b:#E0A07E;}
+  html[data-hour="sunset"]{--hour-a:#7B4A78; --hour-b:#DE8250;}
+  html[data-hour="night"]{--hour-a:#0E6153; --hour-b:#1D4C63;}
+  html[data-rail="folded"]{--rail-w:72px;}
 
   *{box-sizing:border-box;}
   html{
@@ -1367,82 +1381,145 @@
   }
 
   /* ---------- The rail ----------
-     Atrium's spine: a fixed near-black column holding the wordmark, primary
-     navigation, today's status, and who you are signed in as. It is the only
-     dark surface in the system, which is what lets the canvas stay light and
-     the accents stay pastel. Below 900px it is replaced by the bottom nav. */
+     A pane of dark glass standing 14px clear of the window's edges, holding
+     the wordmark, primary navigation, today's status, and who you are signed
+     in as. Still the only large dark surface in the system. What shows through
+     it is the light of the hour (--hour-a, --hour-b), painted behind it by
+     body::before and nowhere else, so the text on it has a known ground:
+     tests/regression/palette-contrast.js measures it in every palette at every
+     hour. Below 760px it is replaced by the bottom nav. */
+  @media screen and (min-width:761px){
+    body.signed-in::before{
+      content:""; position:fixed; inset:0; z-index:-1; pointer-events:none;
+      background:
+        radial-gradient(calc(var(--rail-w) + 40px) 420px at 0 14%, color-mix(in srgb, var(--hour-a) 78%, transparent), transparent 100%),
+        radial-gradient(calc(var(--rail-w) + 40px) 460px at 0 88%, color-mix(in srgb, var(--hour-b) 80%, transparent), transparent 100%);
+    }
+    html[dir="rtl"] body.signed-in::before{transform:scaleX(-1);}
+  }
   .rail{
-    position:fixed; inset-inline-start:0; top:0; bottom:0; width:236px; z-index:120;
-    background:var(--rail); color:#fff;
-    /* The rail's own left edge IS the screen's left edge, so in landscape its
-       contents run under the sensor housing. The dark ground already extends
-       beneath it, which is the right look; only the contents move. Rounding
-       stays off that edge for the same reason — only the seam against the
-       canvas, top-right and bottom-right, gets it. */
-    border-start-start-radius:0; border-start-end-radius:var(--radius-md); border-end-end-radius:var(--radius-md); border-end-start-radius:0;
-    display:flex; flex-direction:column;
-    padding:24px 16px 16px calc(16px + env(safe-area-inset-left, 0px));
+    position:fixed; inset-inline-start:calc(var(--rail-edge) + env(safe-area-inset-left, 0px));
+    top:var(--rail-edge); bottom:var(--rail-edge); width:var(--rail-w); z-index:120;
+    color:#fff; border:1px solid rgba(255,255,255,.16); border-radius:calc(var(--radius) + 6px);
+    background:var(--rail);
+    background:linear-gradient(color-mix(in srgb, var(--rail) 80%, transparent), color-mix(in srgb, var(--rail) 88%, transparent));
+    -webkit-backdrop-filter:blur(26px) saturate(1.5); backdrop-filter:blur(26px) saturate(1.5);
+    box-shadow:inset 0 1px 0 rgba(255,255,255,.14), 0 18px 50px rgba(17,17,16,.22);
+    display:flex; flex-direction:column; padding:20px 13px 12px;
+    transition:width var(--dur-slower) var(--ease-soft);
   }
   .rail-brand{
-    display:flex; align-items:center; gap:8px;
-    font-size:19px; font-weight:700; letter-spacing:.06em; text-transform:uppercase;
-    margin:0 0 32px; padding:0 10px; color:#fff;
+    display:flex; align-items:center; gap:9px; white-space:nowrap; overflow:hidden;
+    font-size:18px; font-weight:700; letter-spacing:-.015em;
+    margin:0 0 20px; padding:0 12px; color:#fff; min-height:28px;
   }
-  .rail-brand span{color:var(--gold);}
+  .rail-brand span span{color:var(--gold);}
   .rail-brand svg{width:22px; height:22px; flex-shrink:0;}
-  .rail-nav{display:flex; flex-direction:column; gap:2px; position:relative;}
+  .rail-nav{display:flex; flex-direction:column; gap:3px; position:relative;}
   .rail-item{
-    position:relative; display:flex; align-items:center; gap:12px;
-    padding:12px 12px; border-radius:var(--radius-sm); cursor:pointer;
-    background:none; border:none; width:100%; text-align:start;
-    font-family:inherit; font-size:11px; font-weight:500;
-    text-transform:uppercase; letter-spacing:.09em;
-    color:var(--muted-on-dark); min-height:44px;
+    position:relative; display:flex; align-items:center; gap:13px;
+    padding:0 13px; border-radius:var(--radius-pill); cursor:pointer;
+    background:none; border:none; width:100%; text-align:start; white-space:nowrap;
+    font-family:inherit; font-size:14px; font-weight:500;
+    color:rgba(255,255,255,.86); min-height:44px;
   }
-  .rail-item svg{flex-shrink:0; opacity:.85;}
-  .rail-item:hover{background:rgba(255,255,255,.06); color:#fff;}
-  /* Active state is the reference's one flash of colour in the rail: the label
-     goes lime, the row washes lime-8%, and the shared bar below travels to it
-     rather than popping in per-item.
-
-     --gold-on-dark, not --gold. This label is the accent used as TEXT, which
-     the Fill-Only Rule says never happens — so palette-contrast.js deliberately
-     never measured --gold against anything, and this reads at 14:1 in Atrium
-     because lime on near-black does, not because accents do. Studio's accent is
-     a dark electric blue: its current-page label measured 2.42:1 and Ledger's
-     antique gold 3.14:1, at 11px, on the one control that says which screen you
-     are on. --gold-on-dark is the same accent lightened only as far as the rail
-     requires, so the five palettes that already cleared get their own accent
-     back unchanged. */
-  .rail-item.active{color:var(--gold-on-dark); background:rgba(var(--gold-rgb),.08);}
-  .rail-item.active svg{opacity:1;}
-  /* One bar shared by the whole nav, not one pseudo-element per item — so
-     switching tabs reads as the rail's spine sliding to the new destination
-     instead of one flash of colour vanishing and another popping in beside
-     it. positionRailIndicator() (app.js) sets the transform on every tab
-     change, role-visibility change and resize; JS also toggles .on, so a
-     page that never got its first position (script error, no active item
-     yet) shows no stray bar at 0,0. transform-only, so reduced-motion's
+  .rail-item svg{flex-shrink:0; width:18px; height:18px; transition:transform var(--dur-base) var(--ease-soft);}
+  .rail-item > span{transition:transform var(--dur-base) var(--ease-soft);}
+  .rail-item:hover{background:rgba(255,255,255,.09); color:#fff;}
+  .rail-item:hover svg{transform:scale(1.12);}
+  /* The page you are on: white on a lighter pane, with a thin bright edge. The
+     pane is the shared indicator below; the icon keeps the accent, let up
+     towards white because the pane is lighter than the rail it is made for. */
+  .rail-item.active{color:#fff; font-weight:700;}
+  .rail-item.active:hover{background:none;}
+  .rail-item.active svg{color:color-mix(in srgb, var(--gold-on-dark) 55%, #fff);}
+  /* One pane shared by the whole nav, not one per item, so switching tabs
+     reads as it sliding to the new destination. positionRailIndicator()
+     (app.js) sets its place and height on every tab change, role-visibility
+     change and resize; JS also toggles .on, so a page that never got its first
+     position shows no stray pane at 0,0. transform-only, so reduced-motion's
      blanket transition-duration override still lands it correctly, just
      without the glide. */
   .rail-nav-indicator{
-    position:absolute; inset-inline-start:-16px; top:0; width:3px; height:26px;
-    /* A 3px-wide bar: the cap is a half-pill, not a corner. Was a literal 3px,
-       which is off the rounded scale and reads as a magic number; the pill
-       token clamps to the same shape at this width. */
-    /* The bar and its halo follow the label for the same reason the label
-       moved: this is the only other carrier of "you are here", and DESIGN.md
-       holds a mark that is the sole carrier of a fact to the same floor as the
-       sentence that would have said it. The halo was Atrium's lime in all
-       fourteen compositions — a blue bar in a lime glow in Studio. */
-    border-start-start-radius:0; border-start-end-radius:var(--radius-pill); border-end-end-radius:var(--radius-pill); border-end-start-radius:0; background:var(--gold-on-dark);
-    box-shadow:0 0 14px rgba(var(--gold-rgb),.55);
+    position:absolute; inset-inline:0; top:0; height:44px; border-radius:var(--radius-pill);
+    background:linear-gradient(rgba(255,255,255,.16), rgba(255,255,255,.1));
+    box-shadow:inset 0 0 0 1px rgba(255,255,255,.32), 0 4px 14px rgba(0,0,0,.18);
     opacity:0; transform:translateY(0);
     transition:transform var(--dur-slow) var(--ease-soft), opacity var(--dur-fast) var(--ease-snap);
     pointer-events:none;
   }
   .rail-nav-indicator.on{opacity:1;}
-  .rail-foot{margin-top:auto; display:flex; flex-direction:column; gap:14px;}
+  .rail-foot{margin-top:auto; display:flex; flex-direction:column; gap:10px;}
+  /* Light or dark from here as well as from Settings (owner, 2026-12-29). */
+  .rail-night{
+    display:flex; align-items:center; gap:13px; min-height:44px; padding:0 13px; width:100%;
+    background:none; border:none; border-radius:var(--radius-pill); cursor:pointer; text-align:start; white-space:nowrap;
+    font-family:inherit; font-size:14px; font-weight:500; color:rgba(255,255,255,.86);
+  }
+  .rail-night:hover{background:rgba(255,255,255,.09); color:#fff;}
+  .rail-night svg{flex-shrink:0;}
+  .rail-night i{
+    margin-inline-start:auto; flex-shrink:0; width:38px; height:22px; border-radius:var(--radius-pill); position:relative;
+    background:rgba(255,255,255,.2); box-shadow:inset 0 0 0 1px rgba(255,255,255,.42);
+    transition:background-color var(--dur-base) var(--ease-snap);
+  }
+  .rail-night i::after{
+    content:""; position:absolute; top:3px; inset-inline-start:3px; width:16px; height:16px; border-radius:50%;
+    background:#fff; transition:transform var(--dur-base) var(--ease-soft), background-color var(--dur-base) var(--ease-snap);
+  }
+  .rail-night[aria-checked="true"] i{background:var(--gold); box-shadow:none;}
+  .rail-night[aria-checked="true"] i::after{transform:translateX(16px); background:var(--ink-on-gold);}
+  html[dir="rtl"] .rail-night[aria-checked="true"] i::after{transform:translateX(-16px);}
+
+  /* The round button on the rail's edge. Beside the rail, not inside it: it
+     hangs over the edge, and it stays put while the rail's contents change. */
+  .rail-fold{
+    position:fixed; z-index:125; top:40px; width:44px; height:44px; padding:0; border:none; border-radius:50%; cursor:pointer;
+    inset-inline-start:calc(var(--rail-edge) + env(safe-area-inset-left, 0px) + var(--rail-w) - 20px);
+    display:flex; align-items:center; justify-content:center; background:none; color:#111110;
+    transition:inset-inline-start var(--dur-slower) var(--ease-soft), transform var(--dur-base) var(--ease-soft);
+  }
+  /* A 30px disc in the middle of a 44px target. */
+  .rail-fold::before{content:""; position:absolute; inset:7px; border-radius:50%; background:#fff; box-shadow:0 4px 14px rgba(0,0,0,.26);}
+  .rail-fold:hover{transform:scale(1.1);}
+  .rail-fold svg{position:relative;}
+  .rail-fold svg{transition:transform var(--dur-slower) var(--ease-soft);}
+  html[dir="rtl"] .rail-fold svg{transform:rotate(180deg);}
+  html[data-rail="folded"] .rail-fold svg{transform:rotate(180deg);}
+  html[dir="rtl"][data-rail="folded"] .rail-fold svg{transform:none;}
+
+  /* Folded: the icons alone, and each label beside its own on hover or
+     keyboard focus. The label is the same element either way, so it keeps
+     naming the button for a screen reader and is translated once. */
+  html[data-rail="folded"] .rail-item, html[data-rail="folded"] .rail-night{width:44px; justify-content:center; padding:0;}
+  html[data-rail="folded"] .rail-item > span:not(.sr-only), html[data-rail="folded"] .rail-night > span{
+    position:absolute; inset-inline-start:calc(100% + 24px); top:50%; z-index:2; pointer-events:none;
+    padding:7px 13px; border-radius:var(--radius-sm); background:var(--rail); color:#fff; font-size:13px; font-weight:500;
+    box-shadow:0 0 0 1px rgba(255,255,255,.16), 0 8px 24px rgba(0,0,0,.25);
+    opacity:0; transform:translateY(-50%); transition:opacity var(--dur-fast) var(--ease-snap);
+  }
+  html[data-rail="folded"] .rail-night{position:relative;}
+  html[data-rail="folded"] :is(.rail-item, .rail-night):is(:hover, :focus-visible) > span:not(.sr-only){opacity:1;}
+  html[data-rail="folded"] .rail-brand{padding:0; justify-content:center;}
+  html[data-rail="folded"] :is(.rail-brand > span, .rail-user-text, .rail .seal, .rail-night i){display:none;}
+  html[data-rail="folded"] .rail-user{flex-direction:column; justify-content:center; padding-inline:0; gap:6px;}
+
+  /* A window too short for the whole column: tighter first, then it scrolls. */
+  @media (max-height:760px){
+    .rail{padding-top:14px; padding-bottom:8px;}
+    .rail-brand{margin-bottom:12px;}
+    .rail-item, .rail-night{min-height:38px;}
+    .rail-nav{gap:1px;}
+    .rail-foot{gap:6px;}
+    .rail .seal{padding:9px 14px; gap:1px;}
+    .rail-fold{top:26px;}
+  }
+  @media (max-height:640px){ html:not([data-rail="folded"]) .rail{overflow-y:auto; scrollbar-width:none;} }
+  @media (prefers-reduced-transparency:reduce){
+    .rail{background:var(--rail); -webkit-backdrop-filter:none; backdrop-filter:none;}
+    body.signed-in::before{display:none;}
+  }
+
 
   /* Today's status. This is the seal's replacement — same job (one glanceable
      figure for today), rebuilt in Atrium's grammar instead of a wax stamp. It
@@ -1450,13 +1527,10 @@
      earns that space and an invented advertisement would not. */
   .seal{
     position:relative; border-radius:var(--radius-md); padding:14px 16px;
-    background:rgba(255,255,255,.06); border:1px solid rgba(255,255,255,.09);
+    background:rgba(255,255,255,.08); border:1px solid rgba(255,255,255,.14);
     display:flex; flex-direction:column; gap:4px;
   }
-  .seal .seal-label{
-    font-size:11px; letter-spacing:.14em; text-transform:uppercase;
-    color:var(--muted-on-dark); margin:0;
-  }
+  .seal .seal-label{font-size:13px; color:rgba(255,255,255,.84); margin:0;}
   /* 20px: the seal is a status chip in the rail, not a stat card, so it sits
      one step under the frame's 24px figures rather than level with them. It
      was 24px when a stat card was 34px and the gap read as hierarchy; with
@@ -1470,7 +1544,7 @@
   }
   .seal .seal-value.long{font-size:14px; letter-spacing:0;}
   /* Second line of an open shift: what is left of the target. */
-  .seal .seal-sub{font-size:12px; color:var(--muted-on-dark); margin:0;}
+  .seal .seal-sub{font-size:12px; color:rgba(255,255,255,.84); margin:0;}
   /* Status reads as a coloured edge, not a tinted panel — the accents are
      fills here, at a size where they never carry text. */
   .seal.status-over{border-inline-start:3px solid var(--mint);}
@@ -1492,10 +1566,7 @@
     font-size:12px; font-weight:700; color:#fff; margin:0;
     overflow:hidden; text-overflow:ellipsis; white-space:nowrap;
   }
-  .rail-user-role{
-    font-size:11px; letter-spacing:.1em; text-transform:uppercase;
-    color:var(--muted-on-dark); margin:0;
-  }
+  .rail-user-role{font-size:12px; color:rgba(255,255,255,.84); margin:0;}
 
   /* ---------- Header ----------
      No longer a dark bar: on the canvas, an oversized greeting carries the
@@ -1504,7 +1575,10 @@
      hidden, so a 100vh box is taller than the screen actually is and the
      bottom of it sits under the chrome. Browsers without dvh ignore the
      second declaration and keep the first. */
-  .shell{margin-inline-start:236px; min-height:100vh; min-height:100dvh;}
+  .shell{
+    margin-inline-start:calc(var(--rail-w) + 20px); min-height:100vh; min-height:100dvh;
+    transition:margin-inline-start var(--dur-slower) var(--ease-soft);
+  }
   /* Installed as a standalone PWA locked to portrait (see manifest.json), this
      header is the first thing painted below the status bar / notch / Dynamic
      Island on a phone — the rail that would otherwise sit above it is hidden
@@ -1523,7 +1597,8 @@
   }
   .head-inner{
     display:flex; align-items:flex-start; justify-content:space-between;
-    gap:24px; flex-wrap:wrap; max-width:1280px; margin:0 auto;
+    gap:24px; flex-wrap:wrap; margin:0 auto;
+    max-width:1216px; /* main's 1280px less its own 32px a side, so the heading starts where the cards do */
   }
   .head-titles{min-width:0;}
   .head-title{
@@ -1899,7 +1974,7 @@
   /* Below 900px the rail gives way to the bottom nav — the clock button there
      is the primary moment on a phone and must not move. */
   @media (max-width:760px){
-    .rail{display:none;}
+    .rail, .rail-fold{display:none;}
     .shell{margin-inline-start:0;}
     /* This is the rule actually on screen for an installed portrait PWA on
        most phones (see the base header.ledger-head rule's own comment on
@@ -3938,13 +4013,13 @@
   .console-commit-group.is-dirty .console-dirty-note{display:block;}
   .console-commit-group.is-dirty .form-actions{align-items:center; justify-content:space-between; margin-top:0;}
   @media (max-width:760px){
-    /* Flush on the fixed bottom bar (61-69px tall with its home-indicator
-       padding; it sits above this, so a few px tucked under it is fine), and
-       clear of the clock button, which rises about 22px above that bar: the
-       bottom padding is the room it rises into. */
+    /* Down to the floating bottom bar (66px tall on its own offset; it sits
+       above this, so a few px tucked under it is fine), and clear of the clock
+       button, whose ring rises 34px above that bar: the bottom padding is the
+       room it rises into. */
     .console-commit-group.is-dirty{
-      bottom:calc(60px + env(safe-area-inset-bottom));
-      padding-top:var(--space-2); padding-bottom:32px;
+      bottom:calc(60px + max(12px, env(safe-area-inset-bottom, 0px) - 8px));
+      padding-top:var(--space-2); padding-bottom:40px;
     }
     .console-commit-group.is-dirty .form-actions{flex-direction:column; align-items:stretch; gap:var(--space-2);}
     .console-commit-group.is-dirty .console-dirty-actions{flex-wrap:nowrap;}
@@ -4529,7 +4604,7 @@
     display:none; position:absolute; top:-2px; inset-inline-end:-4px; width:9px; height:9px;
     border-radius:50%; background:var(--gold-deep); box-shadow:0 0 0 2px var(--card);
   }
-  .rail-item .recap-new-dot{background:var(--gold); box-shadow:0 0 0 2px var(--rail);}
+  .rail-item .recap-new-dot{background:var(--gold); box-shadow:0 0 0 3px rgba(var(--gold-rgb),.22);}
   .has-new .recap-new-dot{display:block;}
 
   /* gap:6px between controls, not 10px: a toolbar is one object, and the space
@@ -4636,7 +4711,7 @@
      frame. Tighter padding and the year-less date (the Year control above the
      table already says which year) give back ~110px — enough for the columns
      and the note's floor. */
-  /* The rail band: above 760px the rail takes 236px off the front of the row,
+  /* The rail band: above 760px the rail takes 252px off the front of the row,
      so a tab card here is ~470px — narrower than the phone layout's. Trends'
      six-column Monthly totals was 34px too wide for it and cut the Diff column
      to "+5h 2…". Tighter cell padding gives back 8px a column. */
@@ -5262,7 +5337,6 @@
        on small phones (~139px per cell at 320px), which is the squeeze the
        floor exists to prevent. auto-fit already yields 2 columns through this
        range and drops to 1 when even two no longer fit. */
-    .seal{width:70px; height:70px;}
     .head-title{font-size:21px;}
     header.ledger-head{padding:calc(14px + env(safe-area-inset-top)) 16px 12px;}
     main{padding:20px 14px 0;}
@@ -5825,11 +5899,21 @@
      Dark-surface siblings of the seal above and .rail-item below — same
      translucent-white fills the rail already uses, rather than the
      light-card styling a header control would need. */
-  .rail-viewer{margin:0 0 16px; padding:0 2px;}
+  .rail-viewer{margin:0 0 14px; position:relative;}
   .rail-viewer select{
-    width:100%; background:rgba(255,255,255,.06); border:1px solid rgba(255,255,255,.09);
-    color:#fff; font-size:12px; padding:8px 10px; border-radius:var(--radius-sm);
+    width:100%; background:rgba(255,255,255,.08); border:1px solid rgba(255,255,255,.16);
+    color:#fff; font-size:13px; padding:9px 12px; border-radius:var(--radius-pill);
   }
+  /* Folded, the list is still here: an icon with the real control laid over
+     it, so whose record is showing can be changed without opening the rail. */
+  .rail-viewer svg{display:none;}
+  html[data-rail="folded"] .rail-viewer{
+    width:44px; height:44px; border-radius:50%; display:flex; align-items:center; justify-content:center;
+    background:rgba(255,255,255,.08); box-shadow:inset 0 0 0 1px rgba(255,255,255,.16);
+  }
+  html[data-rail="folded"] .rail-viewer svg{display:block;}
+  html[data-rail="folded"] .rail-viewer select{position:absolute; inset:0; width:100%; height:100%; padding:0; opacity:0; cursor:pointer;}
+  html[data-rail="folded"] .rail-viewer:focus-within{outline:2px solid var(--gold-on-dark); outline-offset:2px;}
   /* The OPEN dropdown is painted by the browser on a system surface, not on
      the page, so its options are pinned to the system pair rather than to a
      theme token that assumes the page's own dark background. */
@@ -5838,7 +5922,7 @@
     flex-shrink:0; width:44px; height:44px; border-radius:50%;
     display:inline-flex; align-items:center; justify-content:center;
     background:none; border:none; cursor:pointer;
-    color:var(--muted-on-dark);
+    color:rgba(255,255,255,.84);
     transition:background-color var(--dur-fast) var(--ease-snap), color var(--dur-fast) var(--ease-snap);
   }
   .rail-logout-btn:hover{background:rgba(var(--negative-on-dark-rgb),.14); color:var(--negative-on-dark);}
@@ -6679,10 +6763,6 @@
     .head-title{font-size:20px;}
     .head-inner{gap:10px;}
     .head-right{gap:8px;}
-    .seal{width:58px; height:58px;}
-    .seal::before{inset:4px;}
-    .seal .seal-label{font-size:11px; letter-spacing:.1em;}
-    .seal .seal-value{font-size:12px; margin-top:1px; padding:0 4px;}
   }
 
   /* ---------- Sticky mobile clock bar (desktop/tablet fallback only —
@@ -6718,7 +6798,7 @@
   @media (min-width:1100px){ .sticky-clock .btn{min-height:36px;} }
   .sticky-clock .btn.qc-btn{background:var(--gradient-gold); border-color:var(--gold); color:var(--ink-on-gold);}
   .sticky-clock .btn.secondary.qc-btn{background:rgba(255,255,255,.1); border-color:rgba(255,255,255,.22); color:#fff;}
-  /* The bar is anchored to the viewport, but the rail owns the first 236px of
+  /* The bar is anchored to the viewport, but the rail owns the first 246px of
      it. Left at 12px the bar ran 224px underneath the rail and put the user
      block — avatar, name, role — 52px behind a dark panel, so on every tab but
      the Overview you could not see whose record you were editing. It also laid
@@ -6726,21 +6806,29 @@
      after the rail is the whole fix; below 760px there is no rail and the base
      12px stands. */
   @media (min-width:761px){
-    .sticky-clock{inset-inline-start:calc(236px + 12px);}
+    .sticky-clock{inset-inline-start:calc(var(--rail-w) + 28px);}
   }
 
   /* ---------- Bottom navigation (mobile) ---------- */
   .bottom-nav{
-    display:none; position:fixed; inset-inline-start:0; inset-inline-end:0; bottom:0; z-index:150;
+    display:none; position:fixed; z-index:150;
+    left:calc(12px + env(safe-area-inset-left, 0px));
+    right:calc(12px + env(safe-area-inset-right, 0px));
+    /* A pane of glass standing clear of the edges, like the rail on a desktop.
+       On an iPhone it sits just into the home indicator's strip, the way the
+       system's own floating bars do. */
+    bottom:max(12px, calc(env(safe-area-inset-bottom, 0px) - 8px));
+    border-radius:calc(var(--radius) + 8px);
     /* Rotate an iPhone and the sensor housing takes a bite out of one end of
        this bar -- which end depends on which way you turned. The bottom inset
        was already handled for the home indicator; these are its landscape
-       siblings, and without them Overview or Team sits under the notch. */
-    padding-left:env(safe-area-inset-left, 0px);
-    padding-right:env(safe-area-inset-right, 0px);
-    background:var(--card); border-top:1px solid var(--line-soft);
-    box-shadow:0 -6px 20px rgba(0,0,0,.07);
-    padding:8px 4px calc(8px + env(safe-area-inset-bottom));
+       siblings (left and right, above), and without them Overview or Recap
+       sits under the notch. */
+    background:var(--card);
+    background:color-mix(in srgb, var(--card) 86%, transparent);
+    -webkit-backdrop-filter:blur(22px) saturate(1.6); backdrop-filter:blur(22px) saturate(1.6);
+    box-shadow:inset 0 0 0 1px var(--line-soft), 0 12px 34px rgba(17,17,16,.2);
+    padding:8px 6px;
     align-items:flex-end;
   }
   /* Both sides get equal flex:1 width, and within each side every slot
@@ -6760,7 +6848,10 @@
   }
   .bn-spacer{visibility:hidden; pointer-events:none;}
   .bn-item{
-    gap:4px; background:none; border:none; cursor:pointer; color:var(--muted-2);
+    gap:4px; background:none; border:none; cursor:pointer;
+    /* Ink let down a little, not --muted-2: the page passes under this glass,
+       black clock panel included, and a grey did not hold on it. */
+    color:color-mix(in srgb, var(--ink) 82%, transparent);
     padding:6px 2px; border-radius:var(--radius-sm); min-height:48px;
     transition:color var(--dur-fast) var(--ease-snap), background-color var(--dur-fast) var(--ease-snap);
   }
@@ -6791,6 +6882,7 @@
      strongest thing in the bar; primary ink is what it meant all along, and
      the light-mode difference between #2A2A27 and #111110 is imperceptible. */
   .bn-item.active{color:var(--ink);}
+  .bn-item.active span{font-weight:700;}
   .bn-item:active{background:var(--ink-50);}
   /* At the narrowest phones (down to 320px, the floor this app targets),
      six equal slots for an admin leaves very little room per label. This
@@ -6822,34 +6914,47 @@
     .bn-clock-label{font-size:11px;}
   }
 
-  .bn-clock-wrap{display:flex; flex-direction:column; align-items:center; gap:2px; flex:0 0 auto;}
+  /* The gap between the button and the bar it stands on, drawn as the bar's
+     own surface so the ring has clean ground on both sides. */
+  .bn-clock-wrap{--bn-moat:0 0 0 7px var(--card); display:flex; flex-direction:column; align-items:center; gap:2px; flex:0 0 auto;}
   /* 64px, not 52. This is the control the app exists for and the one most
      people open it to press, and it was within 8px of the ordinary tab items
      beside it. The size IS the affordance here: nothing else in the nav is
      round, raised, or filled, so growing it costs no extra ink and makes the
      thing people came to tap the obvious thing to tap. */
   .bn-clock{
-    width:64px; height:64px; border-radius:50%; margin-top:-30px;
-    background:var(--gradient-gold); border:3px solid var(--card);
+    width:58px; height:58px; border-radius:50%; margin-top:-36px; position:relative;
+    background:var(--gradient-gold); border:none;
     color:var(--ink-on-gold); display:flex; align-items:center; justify-content:center;
-    box-shadow:0 4px 16px rgba(var(--gold-rgb),.5); cursor:pointer;
+    box-shadow:var(--bn-moat), 0 4px 16px rgba(var(--gold-rgb),.5); cursor:pointer;
     transition:transform var(--dur-fast) var(--ease-snap), background var(--dur-fast) var(--ease-snap);
   }
   .bn-clock svg{width:27px; height:27px;}
+  /* Today's hours, filling round the button as they are worked: empty before
+     the clock-in, full when they are made. src/sidebar.js draws it. */
+  .bn-clock .bn-ring{position:absolute; inset:-6px; width:calc(100% + 12px); height:calc(100% + 12px); transform:rotate(-90deg); pointer-events:none;}
+  .bn-ring circle{fill:none; stroke-width:4; stroke:var(--line);}
+  #bnRing{
+    stroke:var(--gold-deep); stroke-linecap:round; stroke-dasharray:100; stroke-dashoffset:100;
+    transition:stroke-dashoffset var(--dur-slow) var(--ease-soft);
+  }
+  /* Round ends draw a dot at nothing done. */
+  #bnRing:not([data-left]), #bnRing[data-left="100"]{opacity:0;}
+  .bn-clock.is-done #bnRing{stroke:var(--positive);}
   /* .9, where it was .96: 2.5px of travel on a 64px button was under what a
      thumb covering it can see. See .punch-pressed for what follows the press. */
   .bn-clock:active{transform:scale(.9);}
-  .bn-clock.clocked-in{background:var(--gradient-ink); color:#fff; box-shadow:0 4px 14px rgba(17,17,16,.4);}
+  .bn-clock.clocked-in{background:var(--gradient-ink); color:#fff; box-shadow:var(--bn-moat), 0 4px 14px rgba(17,17,16,.4);}
   /* The third state. Gold invites a punch, the ink fill says "you are on the
      clock" — a finished day is neither, and leaving it gold made the loudest
      element on the screen advertise the one action that is no longer available.
      Steps down to the positive pair the rest of the app already uses for "met". */
   .bn-clock.is-done{
     background:var(--positive-bg); color:var(--positive);
-    box-shadow:0 4px 12px rgba(17,17,16,.14);
+    box-shadow:var(--bn-moat), 0 4px 12px rgba(17,17,16,.14);
   }
   .bn-clock.disabled{opacity:.45; pointer-events:none;}
-  .bn-clock-label{font-size:11px; font-weight:500; color:var(--muted-2);}
+  .bn-clock-label{font-size:11px; font-weight:500; color:color-mix(in srgb, var(--ink) 82%, transparent); margin-top:7px;}
 
   @media (max-width:760px){
     .bottom-nav{display:flex;}
@@ -6860,11 +6965,11 @@
        eight seconds after every save the clock button and the tabs were under
        a message, and the eight-second one was the Undo after a delete -- the
        moment someone is most likely to reach for the bar next. The bar is
-       about 64px plus the home-indicator inset, and the clock button rises
-       22px above it. */
-    body.signed-in .toast-stack{bottom:calc(98px + env(safe-area-inset-bottom));}
-    /* Clearance for the fixed bottom nav: the bar itself is ~63px, but the
-       raised clock button pokes another ~24px above that, plus real iOS
+       about 66px, 12px off the bottom or just into the home indicator's strip,
+       and the clock button with its ring rises 34px above it. */
+    body.signed-in .toast-stack{bottom:calc(112px + env(safe-area-inset-bottom));}
+    /* Clearance for the fixed bottom nav: the bar itself is ~66px and floats
+       12px up, the raised clock button pokes another ~34px above that, plus real iOS
        devices add safe-area-inset-bottom on top. Pad generously so nothing
        in the footer ever sits underneath it.
 
@@ -6872,12 +6977,12 @@
        it, but the padding was on body and stayed: the sign-in screen is
        exactly one screen tall, so on every phone it scrolled 116px further
        into blank canvas, clearing a bar that was not there. */
-    #appShell{padding-bottom:116px;}
+    #appShell{padding-bottom:128px;}
     /* Without this, scrollIntoView() (ours or the browser's own anchor
        navigation) has no idea the bottom nav covers part of the viewport,
        and can happily scroll a target element to a position that's
        actually hidden behind it. */
-    html{scroll-padding-bottom:116px;}
+    html{scroll-padding-bottom:128px;}
   }
 
   /* Phone landscape: the bar plus the raised clock button took ~108px out of a
@@ -6885,16 +6990,16 @@
      but min-height still holds the 44px WCAG 2.5.5 touch-target floor; only
      the visual padding/icon/label shrink. */
   @media (max-width:920px) and (orientation:landscape) and (max-height:500px){
-    .bottom-nav{padding:4px 4px calc(4px + env(safe-area-inset-bottom));}
+    .bottom-nav{padding:4px; bottom:max(6px, calc(env(safe-area-inset-bottom, 0px) - 8px));}
     .bn-item{min-height:44px; padding:2px;}
     .bn-item span{font-size:11px;}
     .bn-item svg{width:17px; height:17px;}
-    .bn-clock{width:44px; height:44px; margin-top:-16px;}
+    .bn-clock{width:44px; height:44px; margin-top:-14px;}
     .bn-clock svg{width:19px; height:19px;}
     .bn-clock-label{display:none;}
-    #appShell{padding-bottom:70px;}
-    html{scroll-padding-bottom:70px;}
-    body.signed-in .toast-stack{bottom:calc(62px + env(safe-area-inset-bottom));}
+    #appShell{padding-bottom:86px;}
+    html{scroll-padding-bottom:86px;}
+    body.signed-in .toast-stack{bottom:calc(82px + env(safe-area-inset-bottom));}
     header.ledger-head{padding:12px 14px 10px;}
     .seal{display:none;}
   }
@@ -7540,6 +7645,9 @@
      render, filter and admin rule applies identically no matter which control
      was clicked. Admin is a destination rather than a tab and forwards to its
      own existing button; Settings is a tab like any other now. -->
+<button type="button" class="rail-fold" id="railFold" aria-label="Collapse Menu" aria-controls="rail">
+  <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M15 5l-7 7 7 7"/></svg>
+</button>
 <aside class="rail" id="rail">
   <p class="rail-brand">
     <svg viewBox="0 0 100 100" aria-hidden="true">
@@ -7547,7 +7655,7 @@
       <g transform="translate(65,90) rotate(-20)"><rect x="-9" y="-70" width="18" height="70" rx="9" fill="currentColor"/></g>
       <circle cx="50" cy="24.2" r="8" fill="var(--gold)"/>
     </svg>
-    Attendance<span>.</span>
+    <span>Attendance<span>.</span></span>
   </p>
 
   <!-- Admin-only: who the rest of the app is showing. Was a header control;
@@ -7561,6 +7669,8 @@
          have to read past — the picked name in the closed control already
          says who's showing. -->
     <label for="viewerSelect" class="sr-only">Viewing</label>
+    <!-- Shown only while the rail is folded, where the list lies over it. -->
+    <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="12" cy="8" r="4"/><path d="M4.5 20.5a7.5 7.5 0 0 1 15 0"/></svg>
     <select id="viewerSelect"></select>
   </div>
 
@@ -7604,6 +7714,13 @@
   </nav>
 
   <div class="rail-foot">
+    <!-- The same setting as Settings › Appearance, one press away. Pressing it
+         is a choice of light or dark, so it stops following the device. -->
+    <button type="button" class="rail-night" id="railNight" role="switch" aria-checked="false">
+      <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M20.5 14.2A8.5 8.5 0 0 1 9.8 3.5a8.5 8.5 0 1 0 10.7 10.7z"/></svg>
+      <span>Night mode</span>
+      <i aria-hidden="true"></i>
+    </button>
     <div class="seal" id="todaySeal">
       <p class="seal-label" id="sealLabel">Today</p>
       <p class="seal-value" id="sealValue">—</p>
@@ -9591,6 +9708,7 @@
   <div class="bn-clock-wrap">
     <button type="button" class="bn-clock" id="bnClockBtn" aria-label="Clock in or out">
       <svg id="bnClockIcon" width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M15 3h4a2 2 0 0 1 2 2v14a2 2 0 0 1-2 2h-4M10 17l5-5-5-5M15 12H3"/></svg>
+      <svg class="bn-ring" viewBox="0 0 72 72" aria-hidden="true"><circle cx="36" cy="36" r="33"/><circle id="bnRing" cx="36" cy="36" r="33" pathLength="100"/></svg>
     </button>
     <span class="bn-clock-label" id="bnClockLabel">Clock In</span>
   </div>
@@ -9735,7 +9853,7 @@
      `node tools/stamp-release.mjs` moves it here and in sw.js together, a test
      fails until that has been run, and the published copy gets a label of its
      own from the build. -->
-<script type="module" src="app.js?v=v84"></script>
+<script type="module" src="app.js?v=v85"></script>
 <!-- The rest of what app.js imports, asked for with it instead of after it.
      First visit, 4G at 4x CPU throttle (2026-12-29): the last script lands at
      about 1240ms rather than 1450ms and first paint does not move. The same
@@ -9751,6 +9869,7 @@
 <link rel="modulepreload" href="src/motion.js">
 <link rel="modulepreload" href="src/recap.js">
 <link rel="modulepreload" href="src/recap-view.js">
+<link rel="modulepreload" href="src/sidebar.js">
 <link rel="modulepreload" href="src/upcoming.js">
 </body>
 </html>

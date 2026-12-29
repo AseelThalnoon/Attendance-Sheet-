@@ -368,7 +368,10 @@ lime-family *line* has to carry meaning (a chart's target reference), use
 token.** The active rail item sets its label in the accent, and the focus ring
 inside the rail and the quick-clock is drawn in it — because `--ink` *is* the
 rail, and an ink ring on the rail is invisible. Both are the accent used as a
-word and as an indicator, which is what this rule says never happens.
+word and as an indicator, which is what this rule says never happens. (Since
+2026-12-29 the label is white and only the active item's *icon* carries the
+accent, let 45% of the way towards white because the pane under it is lighter
+than the rail.)
 
 Because the rule said it never happens, `tests/regression/palette-contrast.js`
 deliberately measured `--gold` against nothing at all, and the stylesheet's own
@@ -546,8 +549,9 @@ four-weight system. Every one of them now names the weight it actually renders.
 
 ## Layout
 
-A fixed 236px rail on the left above 760px, with content in a `.shell` offset by
-the same amount and capped at 1280px. Below 760px the rail is replaced by the
+A floating 232px rail on the left above 760px, 14px clear of the window's edges
+(72px when folded; `--rail-w` holds whichever it is), with content in a `.shell`
+that starts 6px after it and is capped at 1280px. Below 760px the rail is replaced by the
 existing bottom navigation — with its centred clock button, which is the primary
 moment on a phone and does not move — and cards stack to one column.
 
@@ -878,9 +882,34 @@ intact.
 ## Components
 
 ### The Rail
-Wordmark, uppercase nav items with icons, today's status card, and a user block
-(avatar, name, role). The active item turns lime and grows a lime bar pinned to
-the left edge with a soft glow — the rail's one flash of colour.
+Wordmark, nav items with icons, the Night mode switch, today's status card, and
+a user block (avatar, name, role).
+
+**It is a pane of glass** (owner, 2026-12-29, from a video they liked, seen
+first as a preview: "I really like the glass sidebar"). It stands 14px clear of
+the window with rounded corners, and the light of the hour shows through it:
+two colours of the sky, one near the top and one near the foot, for dawn (5–8),
+day (8–16), sunset (16–19) and night. `theme-boot.js` sets `html[data-hour]`
+before the first paint and `src/sidebar.js` keeps it. They are the sky's
+colours, so they are the same in all seven palettes; the glass over them is each
+palette's own `--rail` at 80–88%, and `palette-contrast.js` measures the rail's
+words over all eight in every palette and mode. A browser asked for less
+transparency gets the solid rail.
+
+Three things changed with it, each agreed by the owner:
+- **Words, not capitals.** Nav labels, "Leave at" and the role are sentence case
+  at 14, 13 and 12px, where they were 11px capitals.
+- **A glass pill, not a lime bar.** The current page is white and bold on a
+  lighter pane that slides between items; its icon keeps the accent.
+- **Night mode is one press away.** The switch is the same setting as Settings ›
+  Appearance. It answers for what is on screen, and pressing it is a choice of
+  light or dark, so the app stops following the device.
+
+**It folds to its icons** with the round button on its edge, and this device
+remembers (`attendance.rail`). Folded, each label waits beside its icon for a
+hover or keyboard focus, and it is the same element, so the button never loses
+its name. Whose record is showing and Sign Out stay in reach. Today's status
+does not fit and steps out; the Overview says the same thing.
 
 **The mark.** The wordmark carries a symbol now, not just text: two leaning
 rounded bars forming the legs of an "A", with a small lime circle nested in
@@ -913,7 +942,7 @@ and Team for an action none of them is about. Phones never show it: the bottom
 bar carries the clock.
 
 Fixed to the bottom of the viewport, but starting after the rail
-(`left: calc(236px + 12px)` above 760px) — the rail owns the left 236px. Anchored
+(`calc(var(--rail-w) + 28px)` above 760px) — the rail owns that side. Anchored
 at 12px it ran underneath the rail and put the user block behind a dark panel on
 every tab but the Overview, which is also a second dark mass laid across the one
 dark region this system allows.
@@ -927,7 +956,7 @@ spend. The reservation is 20px now and carries itself, so the footer is free to
 change. The Overview sits 12px lower and still takes its own step (32px).
 
 ### Today's status
-A small dark card in the rail's foot: an uppercase label and one large figure.
+A small card in the rail's foot: a label and one large figure.
 It replaces the old wax-seal badge, keeping the job (one glanceable number for
 today) and dropping the skeuomorphism. Over/under status shows as a coloured
 left edge, never a tinted panel.
@@ -960,6 +989,16 @@ chrome at 313px. A thirteenth — `main > .reminder.show:last-of-type` — had
 it woke a rule that had been dead since it was written and pushed 1280px windows
 to 160px against a 155px ceiling. A wrapper element is a selector change to
 everything that named the old parent.
+
+### The phone's bottom bar
+The rail's counterpart, and glass like it (2026-12-29): a rounded bar standing
+12px clear of the sides and the bottom, the card colour at 86% with the page
+blurred behind it. Its words are `--ink` at 82%, not `--muted-2`, because black
+panels pass under it; the current one is full ink and bold. The clock button
+sits half out of it, and a thin ring round the button fills as the day's hours
+are worked: empty before the clock-in, full once they are made or the day is
+closed. The ring is a glance at what "Leave at" says in figures, so it carries
+no label and nothing depends on seeing it.
 
 ### Today's status line
 The same fact as the rail's status card, for the widths where the rail is not on
