@@ -8183,6 +8183,9 @@ import { mountSky, isTight, paintSky, openSky, warmSky, train, words as skyWords
       }
       var realTab = document.querySelector('.tab-btn[data-tab="'+btn.getAttribute("data-rail-tab")+'"]');
       if(realTab) realTab.click();
+      // Beside the rail a tablet's page scrolls as one, heading and all: a new
+      // tab starts at its heading, not as far down as the last one was left.
+      window.scrollTo(0, 0);
     });
   });
 
@@ -8200,10 +8203,14 @@ import { mountSky, isTight, paintSky, openSky, warmSky, train, words as skyWords
       // Instant, not smooth: an animated scroll takes time to settle, and
       // during that time whatever content is scrolling past visibly slides
       // behind the fixed nav. A tab switch should feel immediate.
+      // The Overview is the exception: its heading is the sky, and today is
+      // written on it. Recap stands on the page rather than in the card.
+      // Where the status bar lies over the page, the tab starts below it.
       var target = document.getElementById("tabContentCard");
-      if(target && target.hidden) target = document.getElementById("tab-overview");
-      if(target){
-        var top = target.getBoundingClientRect().top + window.scrollY - 12;
+      if(target && target.hidden) target = document.querySelector(".tab-panel.active");
+      if(target && tab !== "overview"){
+        var bar = document.querySelector(".status-bar-scrim").offsetHeight;
+        var top = target.getBoundingClientRect().top + window.scrollY - 12 - bar;
         window.scrollTo(0, Math.max(0, top));
       } else {
         window.scrollTo(0, 0);

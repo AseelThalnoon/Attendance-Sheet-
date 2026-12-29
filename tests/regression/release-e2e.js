@@ -133,6 +133,12 @@ let browser = null, server = null, dirA = null, dirB = null;
     JSON.stringify({ asked: pictures(), saved }));
   ok(await label() === A, "(still " + A + ")");
 
+  // The other hours' come by themselves a few seconds later, for a day that
+  // ends without a connection.
+  const kept = () => page.evaluate(async () => (await (await caches.open("attendance-ledger-scene")).keys()).length);
+  for(let i = 0; i < 100 && await kept() < 7; i++) await page.waitForTimeout(200);
+  ok(await kept() === 7, "and so, before long, are the other hours'", String(await kept()));
+
   // ---- 3. A new release is published -------------------------------------------
   server.state.root = dirB;
   server.state.log.length = 0;

@@ -37,6 +37,10 @@ a file copy"; see README, **Publishing**).
 
 - Installed as a standalone PWA (portrait-primary), used primarily on mobile
   to clock in/out, with a desktop-capable admin console.
+- Works the same on the web, on phones and tablets, and installed, always
+  (owner, 2026-12-29): Chrome, Safari and Firefox, upright and on its side,
+  English and Arabic. `tests/mobile/everywhere.js` and `tests/apple/` open it
+  that way, and nothing is published until they pass.
 - Admin work (people, org defaults, company-wide days, activity log, storage)
   lives in one dedicated Admin screen, not the tab strip used for the
   individual's own attendance views.

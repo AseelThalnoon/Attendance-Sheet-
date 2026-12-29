@@ -1403,7 +1403,7 @@
     html[dir="rtl"] body.signed-in::before{transform:scaleX(-1);}
   }
   .rail{
-    position:fixed; inset-inline-start:calc(var(--rail-edge) + env(safe-area-inset-left, 0px));
+    position:fixed; inset-inline-start:calc(var(--rail-edge) + var(--safe-start));
     top:var(--rail-edge); bottom:var(--rail-edge); width:var(--rail-w); z-index:120;
     color:#fff; border:1px solid rgba(255,255,255,.16); border-radius:calc(var(--radius) + 6px);
     background:var(--rail);
@@ -1480,7 +1480,7 @@
      hangs over the edge, and it stays put while the rail's contents change. */
   .rail-fold{
     position:fixed; z-index:125; top:40px; width:44px; height:44px; padding:0; border:none; border-radius:50%; cursor:pointer;
-    inset-inline-start:calc(var(--rail-edge) + env(safe-area-inset-left, 0px) + var(--rail-w) - 20px);
+    inset-inline-start:calc(var(--rail-edge) + var(--safe-start) + var(--rail-w) - 20px);
     display:flex; align-items:center; justify-content:center; background:none; color:#111110;
     transition:inset-inline-start var(--dur-slower) var(--ease-soft), transform var(--dur-base) var(--ease-soft);
   }
@@ -1590,8 +1590,15 @@
      hidden, so a 100vh box is taller than the screen actually is and the
      bottom of it sits under the chrome. Browsers without dvh ignore the
      second declaration and keep the first. */
+  /* A phone on its side has its camera at one end and a rounded corner at the
+     other. The rail steps in from them, so the page beside it has to as well:
+     without --safe-start it slid under the rail. The page's own 14px gutter
+     counts towards the far side. */
+  html{--safe-start:env(safe-area-inset-left, 0px); --safe-end:env(safe-area-inset-right, 0px);}
+  html[dir="rtl"]{--safe-start:env(safe-area-inset-right, 0px); --safe-end:env(safe-area-inset-left, 0px);}
   .shell{
-    margin-inline-start:calc(var(--rail-w) + 20px); min-height:100vh; min-height:100dvh;
+    margin-inline-start:calc(var(--rail-w) + 20px + var(--safe-start)); min-height:100vh; min-height:100dvh;
+    margin-inline-end:max(0px, var(--safe-end) - 14px);
     transition:margin-inline-start var(--dur-slower) var(--ease-soft);
   }
   /* Installed as a standalone PWA locked to portrait (see manifest.json), this
@@ -1991,7 +1998,7 @@
      is the primary moment on a phone and must not move. */
   @media (max-width:760px){
     .rail, .rail-fold{display:none;}
-    .shell{margin-inline-start:0;}
+    .shell{margin-inline-start:max(0px, var(--safe-start) - 14px);}
     /* This is the rule actually on screen for an installed portrait PWA on
        most phones (see the base header.ledger-head rule's own comment on
        why the safe-area addition has to be repeated at every breakpoint that
@@ -2333,6 +2340,11 @@
 
   /* ---------- Stat cards ---------- */
   .stats-row{display:grid; grid-template-columns:repeat(auto-fit, minmax(160px, 1fr)); gap:var(--space-3); margin-bottom:var(--space-6);}
+  /* The Overview's four stand four abreast or two by two, never three and one:
+     short of the 676px that four need, a column asks for half the row. */
+  @media (min-width:861px){
+    .overview-panel .stats-row{grid-template-columns:repeat(auto-fit, minmax(clamp(160px, (676px - 100%) * 999, 50% - 8px), 1fr));}
+  }
 
   /* ---------- Overview ----------
      The reference grid, with the four figures pulled to the top: they lead
@@ -3011,6 +3023,11 @@
     @container (max-width:560px){
       body:not(.head-compact) .head-sky{--tall:1; --hz:64.5%; min-height:max(304px, 60.8cqw);}
     }
+  }
+  /* Beside the sidebar the words stand taller, with the button next to them:
+     room for them below the ends of the sun's path. */
+  @media (min-width:761px) and (min-height:501px){
+    @container (max-width:560px){ body:not(.head-compact) .head-sky{min-height:max(348px, 60.8cqw);} }
   }
   body:not(.head-compact) .head-sky > .sky{display:block;}
   .sky{position:absolute; inset:0; z-index:0; overflow:hidden; background:#22334A; pointer-events:none;}
@@ -6039,10 +6056,15 @@
      translucent-white fills the rail already uses, rather than the
      light-card styling a header control would need. */
   .rail-viewer{margin:0 0 14px; position:relative;}
+  /* appearance:none and an arrow of its own: left to the browser, Safari's
+     engine can paint its own white control here, under white words. */
   .rail-viewer select{
-    width:100%; background:rgba(255,255,255,.08); border:1px solid rgba(255,255,255,.16);
-    color:#fff; font-size:13px; padding:9px 12px; border-radius:var(--radius-pill);
+    -webkit-appearance:none; appearance:none;
+    width:100%; background:rgba(255,255,255,.08) url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 12 12' fill='none' stroke='white' stroke-width='1.8' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M2.5 4.5 6 8l3.5-3.5'/%3E%3C/svg%3E") no-repeat right 12px center / 12px;
+    border:1px solid rgba(255,255,255,.16); text-overflow:ellipsis;
+    color:#fff; font-size:13px; padding:9px 12px; padding-inline-end:30px; border-radius:var(--radius-pill);
   }
+  html[dir="rtl"] .rail-viewer select{background-position:left 12px center;}
   /* Folded, the list is still here: an icon with the real control laid over
      it, so whose record is showing can be changed without opening the rail. */
   .rail-viewer svg{display:none;}
@@ -6945,7 +6967,7 @@
      after the rail is the whole fix; below 760px there is no rail and the base
      12px stands. */
   @media (min-width:761px){
-    .sticky-clock{inset-inline-start:calc(var(--rail-w) + 28px);}
+    .sticky-clock{inset-inline-start:calc(var(--rail-w) + 28px + var(--safe-start));}
   }
 
   /* ---------- Bottom navigation (mobile) ---------- */
@@ -9993,7 +10015,7 @@
      `node tools/stamp-release.mjs` moves it here and in sw.js together, a test
      fails until that has been run, and the published copy gets a label of its
      own from the build. -->
-<script type="module" src="app.js?v=v87"></script>
+<script type="module" src="app.js?v=v88"></script>
 <!-- The rest of what app.js imports, asked for with it instead of after it.
      First visit, 4G at 4x CPU throttle (2026-12-29): the last script lands at
      about 1240ms rather than 1450ms and first paint does not move. The same

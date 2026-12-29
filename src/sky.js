@@ -266,7 +266,9 @@ export function openSky(){
   if(!img) return skip();
   img.__ready.then(function(){
     if(my !== opening) return;
-    if(performance.now() - began > 2500 || !visible()) return skip();
+    // The record can come in meanwhile and turn the light to sunset: these are
+    // then no longer the towers to raise, and the right ones show themselves.
+    if(img !== wanted || performance.now() - began > 2500 || !visible()) return skip();
     rise(img);
   }, skip);
 }
@@ -286,7 +288,13 @@ export function train(home){
 export function warmSky(){
   if(!visible() || (navigator.connection && navigator.connection.saveData)) return;
   var kind = shape(), names = PARTS.map(function(p){ return "kafd-" + kind + "-" + p; }).concat(PARTS.slice(0, 3).map(function(p){ return "cloud-" + p; }));
-  names.filter(function(n){ return !made[n]; }).reduce(function(before, n){
-    return before.then(function(){ return fetch(url(n), { priority: "low" }).then(function(r){ return r.blob(); }).catch(function(){}); });
-  }, Promise.resolve());
+  names = names.filter(function(n){ return !made[n]; });
+  // As pictures, not with fetch(): Safari logs a fetch cut off by leaving the
+  // page as a fault, and then the next one, and the next. One that does not
+  // come ends it.
+  (function next(){
+    if(!names.length) return;
+    var img = new Image();
+    img.fetchPriority = "low"; img.onload = next; img.src = url(names.shift());
+  })();
 }

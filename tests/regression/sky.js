@@ -145,6 +145,9 @@ async function contrast(page, selectors){
       ok(w.hello === "Good afternoon, Rana" && w.label === "Right now" && w.value === "1:20 PM" && w.sub === "2h 10m to go", "the greeting, the time and what is left", JSON.stringify(w));
       ok(w.ends && w.start === "In 7:30 AM" && w.end === "Leave 3:30 PM" && w.dateSeen && !/\d{4}/.test(w.date), "the two ends of the day, and the date", JSON.stringify(w));
       await settle(p, 3000);
+      // The sun glides a step a frame, and a busy machine draws few of them.
+      const sunAt = () => p.evaluate(() => document.querySelector(".sky-sun").getAttribute("transform"));
+      for(let i = 0, was = ""; i < 50 && was !== (was = await sunAt()); i++) await settle(p, 400);
       const s = await p.evaluate(() => {
         const box = q => { const b = document.querySelector(q).getBoundingClientRect(); return [b.left, b.right, b.top, b.bottom]; };
         const sun = document.querySelector(".sky-sun").getAttribute("transform").match(/[\d.]+/g).map(Number), dots = [...document.querySelectorAll(".sky-dot")].map(d => Number(d.getAttribute("cx")));
@@ -294,6 +297,21 @@ async function contrast(page, selectors){
       ok(await p.evaluate(() => !document.querySelector(".sky-land.is-on")), "(the pictures are still on their way as the Log opens)");
       await p.waitForFunction(() => document.querySelector(".sky-land.is-on"), null, { timeout: 8000 }).catch(() => {});
       ok(await p.evaluate(() => /-sunset/.test((document.querySelector(".sky-land.is-on") || {}).src || "")), "a picture that arrives while another tab is open is there on the way back");
+    } finally { await h.close(); }
+  }
+
+  // Signed in afresh once the day is done: midday's picture is asked for before
+  // the record is in, then sunset's, and either can come first.
+  for(const late of ["day", "sunset"]){
+    const h = await at("13:20", { viewport: PHONE, seed: seed(DONE), beforeLoad: ({ page }) => page.route("**/scene/kafd-*", async r => {
+      if(r.request().url().includes("-" + late + ".")) await new Promise(f => setTimeout(f, 1200));
+      await r.continue().catch(() => {});
+    }) });
+    try {
+      await h.page.waitForFunction(() => { const all = [...document.querySelectorAll(".sky-lands > img")]; return all.length === 2 && all.every(i => i.complete && i.naturalWidth); }, null, { timeout: 20000 });
+      await settle(h.page, 1500);
+      const on = await h.page.evaluate(() => [...document.querySelectorAll(".sky-land.is-on")].map(i => i.src.split("/").pop()).join(" "));
+      ok(on === "kafd-tall-sunset.webp", `a day already done ends at sunset when the ${late} picture comes last`, on);
     } finally { await h.close(); }
   }
 

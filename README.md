@@ -202,6 +202,7 @@ they sign in again.
 ```bash
 cd tests
 npm install      # first time only (Playwright, pinned to the CI image's release)
+npx playwright install    # first time only (Chromium, Firefox and WebKit)
 npm test         # everything
 npm run test:regression   # just the audit regression suites
 ```
@@ -237,6 +238,7 @@ npm run test:regression   # just the audit regression suites
 | `regression/frame-guard` | The app refuses to run inside another page's frame, on another site or its own origin; the description, no-index and no-JavaScript notices |
 | `regression/send-push-guards` | `send-push` run as written: only the scheduler or an administrator may trigger it, it only ever contacts a real push service, and a reminder is urgent and dropped at midnight |
 | `mobile/*` | Responsive grid, control sizing, collision scanning |
+| `mobile/everywhere` | The app on the web, on phones and tablets, and installed (2026-12-29): Chromium, Firefox and Safari's engine, the Android shapes that differ, and the installed app under a notch, upright and on its side, in Arabic too. On each: every tab opens at its start with nothing off the side, nothing under the notch or the sidebar, and clocking in is saved. Also what a phone reads in the manifest before it offers to install |
 | `hostile/hostile` | Boots the real app against a scripted Supabase (`hostile/backend.js`) to check what the golden path never exercises: a viewer-switch race, a failed/hung load left readable (not presented as an empty account, and not writable over), double-submit guards, hostile names (unbroken strings, emoji, RTL, CJK) not breaking layout, and PWA-specific cases — the offline outbox still queuing alongside a failing background load, and every portrait-width breakpoint of the header/sign-in screen reserving `env(safe-area-inset-top)` for an installed app's notch/Dynamic Island. `hostile/scan.js` is the exploratory sweep this suite's cases were found with, not an assertion suite itself — run it by hand (`npm run scan:hostile`) when hunting for more. |
 
 Suites extract their subject **verbatim from the shipping source at run time**
