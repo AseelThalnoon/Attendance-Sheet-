@@ -7,7 +7,7 @@
 //
 // What is held here, against the real app and the scripted backend:
 //   * it comes from the control that was pressed and reaches every corner of
-//     its stage -- the whole screen on a phone, the clock panel or the sticky
+//     its stage -- the whole screen on a phone, the sky or the sticky
 //     bar above that -- and says the minute the server was actually sent;
 //   * it goes back to where that control is BY THEN. The page moves under it:
 //     the save repaints the Overview and the cards above it redraw a moment
@@ -128,7 +128,7 @@ const at = (page, ms, what, arg) => page.evaluate(([ms, what, arg]) => new Promi
       const r = sel => { const n = document.querySelector(sel); if(!n) return null; const b = n.getBoundingClientRect(); return [b.left, b.top, b.height]; };
       return { label: [r(".quick-clock-time .qc-label"), r(".punch-flood-label")],
                time:  [r("#liveClock"), r(".punch-flood-time")],
-               date:  [r("#liveDate"), r(".punch-flood-sub")] };
+               date:  [r("#skySub"), r(".punch-flood-sub")] };
     },
     // A click on whatever is under the point, exactly as the browser would
     // deliver one, and what had become of things 400ms later.
@@ -271,18 +271,21 @@ async function start(opts){
     await h.close();
   }
 
-  // ---- A phone: the Overview card's own button ---------------------------------
+  // ---- A phone: the first day's own button --------------------------------------
+  // The one other clock button a phone has, in the page rather than in the bar.
+  // The sky has none there: the round button is always in reach.
   {
-    const h = await start({ viewport: PHONE, meId: me.id, seed: seed() });
-    await h.page.evaluate(() => document.getElementById("qcClockBtn").scrollIntoView({ block: "center" }));
+    const h = await start({ viewport: PHONE, meId: me.id, seed: Object.assign(seed(), { entries: [] }) });
+    ok(await h.page.evaluate(() => !document.getElementById("qcClockBtn").getClientRects().length), "phone: the sky leaves the clock to the bottom bar");
+    await h.page.evaluate(() => document.getElementById("firstRunClockBtn").scrollIntoView({ block: "center" }));
     await settle(h.page);
-    const f = await press(h.page, "qcClockBtn");
-    ok(!!f && /\bis-screen\b/.test(f.cls) && f.parent === "body", "phone, the card's button: still the whole screen", f && (f.cls + " in " + f.parent));
+    const f = await press(h.page, "firstRunClockBtn");
+    ok(!!f && /\bis-screen\b/.test(f.cls) && f.parent === "body", "phone, the first day's button: still the whole screen", f && (f.cls + " in " + f.parent));
     ok(!!f && near(f.px, f.cx) && near(f.py, f.cy), "from that button, not from the bar", f && `origin ${f.px},${f.py}  button ${f.cx},${f.cy}`);
-    // By the time it turns, the Overview has redrawn above the button and it
+    // By the time it turns, the Overview has redrawn around the button and it
     // may be somewhere else on the screen. The way
     // back is aimed at where it is, not at where it was.
-    const back = await leaving(h.page, "qcClockBtn");
+    const back = await leaving(h.page, "firstRunClockBtn");
     ok(!!back && near(back.px, back.cx) && near(back.py, back.cy), "and it drains back into the button where the button now is",
       JSON.stringify(back) + (f ? `  (it began at ${f.px},${f.py})` : ""));
     const reach = back ? Math.hypot(Math.max(back.px, back.w - back.px), Math.max(back.py, back.h - back.py)) : Infinity;
@@ -298,7 +301,7 @@ async function start(opts){
     if(f){
       ok(/\bis-in\b/.test(f.cls) && !/\bis-screen\b/.test(f.cls) && !/\bis-bar\b/.test(f.cls),
         `${width}px: the flood is the panel's, not the screen's`, f.cls);
-      ok(/quick-clock/.test(f.parent) && f.position === "absolute", `${width}px: it lives inside the clock panel`, f.parent);
+      ok(/headSky/.test(f.parent) && f.position === "absolute", `${width}px: it lives inside the sky`, f.parent);
       ok(near(f.box[0], f.host[0]) && near(f.box[1], f.host[1]) && near(f.box[2], f.host[2]) && near(f.box[3], f.host[3]),
         `${width}px: and is exactly the panel's box`, JSON.stringify(f.box) + " vs " + JSON.stringify(f.host));
       ok(near(f.px, f.cx) && near(f.py, f.cy), `${width}px: it starts at the button`, `origin ${f.px},${f.py}  button ${f.cx},${f.cy}`);
@@ -336,14 +339,17 @@ async function start(opts){
     await h.close();
   }
 
-  // ---- The sticky bar: the Overview, its clock panel below the fold -----------
-  // A window under 1100px scrolls as a page, and at 900x700 the Overview's
-  // clock panel starts below the fold, which is when the bar comes up.
+  // ---- The sticky bar: the Overview, its sky scrolled out of sight ------------
+  // A window under 1100px scrolls as a page: the sky goes up out of sight with
+  // it, which is when the bar comes up.
   {
     const h = await start({ viewport: { width: 900, height: 700 }, meId: me.id, seed: seed() });
     await settle(h.page);
-    const sticky = await h.page.evaluate(() => document.getElementById("stickyClock").classList.contains("show"));
-    ok(sticky, "900x700 Overview, clock panel below the fold: the sticky bar is up");
+    const up = () => h.page.evaluate(() => document.getElementById("stickyClock").classList.contains("show"));
+    ok(!(await up()), "900x700 Overview, at the top of the page: no sticky bar over the clock's own button");
+    await h.page.evaluate(() => window.scrollTo(0, 600));
+    await settle(h.page);
+    ok(await up(), "900x700 Overview, the sky scrolled away: the sticky bar is up");
     const s = await press(h.page, "stickyClockBtn");
     ok(!!s && /\bis-(in|out)\b/.test(s.cls) && /\bis-bar\b/.test(s.cls), "sticky bar: the flood is the bar's own", s && s.cls);
     ok(!!s && s.parent === "stickyClock", "sticky bar: and lives inside it", s && s.parent);

@@ -6,8 +6,8 @@
 // The rules every one of them keeps (see "Navigation and motion" in DESIGN.md):
 //   - only on the person's own action, never on a background refresh, so a
 //     screen does not twitch every time a sync lands;
-//   - transform and opacity only, at the duration and easing tokens the
-//     stylesheet already uses;
+//   - transform and opacity, and since 2026-12-29 a blur on things arriving,
+//     at the duration and easing tokens the stylesheet already uses;
 //   - nothing moves under reduced motion. The stylesheet's blanket rule
 //     covers CSS; these are script-driven (the Web Animations API, the View
 //     Transitions API), which that rule cannot reach, so each checks for itself.
@@ -138,7 +138,35 @@ export function pill(tray){
 // reduced, the change is simply made.
 export function crossfade(change){
   if(document.startViewTransition && !calm()){
-    try{ document.startViewTransition(change); return; }catch(e){}
+    try{
+      // Pressed twice, the first one is skipped: that is a rejection, and not
+      // a fault.
+      var v = document.startViewTransition(change), nothing = function(){};
+      v.ready.catch(nothing); v.finished.catch(nothing);
+      return;
+    }catch(e){}
   }
   change();
+}
+
+// A page arriving: its cards and rows come up one after another, out of a
+// soft blur, from the top. Only on the person's own move to the page. Rows of
+// a table come closer together and without the blur, and only the ones on
+// screen: a year of them is on the Log. `wait` holds the first one back, for
+// the opening, where the sky goes first.
+var PIECES = ".stat-card, .portrait-card, .coming-up, .format-card, .first-run-card, .period-card, .accordion-section, thead, tbody > tr";
+export function arrive(page, wait){
+  if(!page || !page.animate || calm() || document.hidden) return;
+  var ease = token("--ease-soft", "ease-out"), dur = ms("--dur-slower", 420), h = window.innerHeight, n = 0;
+  Array.prototype.forEach.call(page.querySelectorAll(PIECES), function(el){
+    var r = el.getBoundingClientRect();
+    if(!r.height || r.top >= h || r.bottom <= 0) return;
+    // A piece inside a piece comes with it.
+    var up = el.parentElement.closest(PIECES);
+    if(up && page.contains(up)) return;
+    var row = /^(TR|THEAD)$/.test(el.tagName), i = n++;
+    el.animate(row ? [{ opacity: 0, transform: "translateY(12px)" }, { opacity: 1, transform: "none" }]
+                   : [{ opacity: 0, transform: "translateY(18px)", filter: "blur(6px)" }, { opacity: 1, transform: "none", filter: "none" }],
+      { duration: dur, delay: (wait || 0) + (row ? Math.min(i, 16) * 18 : Math.min(i, 10) * 38), easing: ease, fill: "backwards" });
+  });
 }

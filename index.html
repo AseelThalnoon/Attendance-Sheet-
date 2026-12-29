@@ -1354,8 +1354,13 @@
      --gold-on-dark is solved against both dark grounds a ring lands on — the
      rail, and the quick-clock gradient's lighter --ink-700 end. */
   .rail button:focus-visible, .rail select:focus-visible, .rail a:focus-visible,
-  .quick-clock button:focus-visible{
+  .qc-push button:focus-visible{
     outline-color:var(--gold-on-dark);
+  }
+  /* On the sky the ring is white with a dark edge: it can lie on a pale cloud
+     or on a lit window. */
+  body:not(.head-compact) .head-sky button:focus-visible{
+    outline-color:#fff; box-shadow:0 0 0 2px rgba(var(--glass),.9), 0 0 0 6px rgba(var(--glass),.55);
   }
   /* The blanket kill does not STOP an infinite animation — it converts it into
      about a million iterations a second, which is the trap this stylesheet
@@ -1488,6 +1493,16 @@
   html[data-rail="folded"] .rail-fold svg{transform:rotate(180deg);}
   html[dir="rtl"][data-rail="folded"] .rail-fold svg{transform:none;}
 
+  /* Folding: what is on the glass blurs away, the glass stretches, and it
+     sharpens back in its new shape, from the top down (foldControl() in
+     src/sidebar.js sets data-hush for about a fifth of a second). */
+  .rail-viewer, .rail-item, .rail-night, .rail-user, .rail-brand > span, .rail .seal{
+    transition:opacity .2s calc(var(--i, 0) * 9ms) ease-out, filter .24s calc(var(--i, 0) * 9ms) ease-out;
+  }
+  html[data-hush] :is(.rail-viewer, .rail-item, .rail-night, .rail-user, .rail-brand > span, .rail .seal, .rail-nav-indicator){
+    opacity:0; filter:blur(7px); transition:opacity .1s, filter .1s;
+  }
+
   /* Folded: the icons alone, and each label beside its own on hover or
      keyboard focus. The label is the same element either way, so it keeps
      naming the button for a screen reader and is translated once. */
@@ -1601,6 +1616,7 @@
     max-width:1216px; /* main's 1280px less its own 32px a side, so the heading starts where the cards do */
   }
   .head-titles{min-width:0;}
+  .head-date{display:none; margin:3px 0 0; font-size:14px;}
   .head-title{
     font-size:40px; margin:0; font-weight:700; letter-spacing:-.03em; line-height:1.05;
   }
@@ -1953,7 +1969,7 @@
     /* The sticky clock bar floats 70px up from the bottom of the viewport. A
        panel inside the tab card already ends above it — the card's own bottom
        padding and the footer add up to more than that — but the Overview runs
-       12px lower, so scrolled to its end its clock panel sat behind the bar.
+       12px lower, so scrolled to its end its last card sat behind the bar.
        Only while the bar is actually up (app.js sets the class), since the
        clearance is dead space the rest of the time. */
     /* Every panel reserves room, not just the Overview. The bar occupies 70px
@@ -2007,39 +2023,10 @@
   .reminder-text{font-size:12.5px; color:var(--muted); margin:0; overflow-wrap:anywhere;}
   .reminder-actions{display:flex; gap:var(--space-2); margin-top:var(--space-2); flex-wrap:wrap;}
 
-  /* Today's hours, on a phone only — above 760px the rail's status card is
-     already on screen and this would be the same fact twice. It exists because
-     the top of a phone screen was two notices and a greeting: the one number
-     the person opened the app for was below the fold on every tab. */
-  /* --rail, not --ink. Everything written on this line is an on-dark token —
-     --muted-on-dark for the label, --positive-on-dark/--negative-on-dark for
-     the figure, #fff for the rest — because this IS the rail's status card, at
-     the widths where the rail is not on screen. --ink stops being dark in dark
-     mode, so all three arrived on a near-white slab: the label at 2.00-2.52:1,
-     the figure at 1.86-2.50:1, and #fff at 1.09-1.19:1. It also put a second
-     large light mass on a dark phone screen, which is One Dark Region read in
-     the mirror. --rail is dark in both modes by contract, which is what every
-     token on top of it already assumes. */
-  .today-line{
-    display:none; align-items:center; gap:var(--space-3);
-    padding:var(--space-3) var(--space-4); margin-bottom:var(--space-4);
-    background:var(--rail); border-radius:var(--radius-md); color:#fff;
-  }
-  .today-line-label{
-    font-size:11px; font-weight:500; text-transform:uppercase;
-    letter-spacing:.12em; color:var(--muted-on-dark);
-  }
-  .today-line-text{display:flex; flex-direction:column; gap:2px; min-width:0;}
-  .today-line-sub{font-size:12px; color:var(--muted-on-dark);}
-  .today-line-value{font-size:20px; font-weight:900; letter-spacing:-.02em; margin-inline-start:auto; white-space:nowrap; font-variant-numeric:tabular-nums;}
-  .today-line.status-over .today-line-value{color:var(--positive-on-dark);}
-  .today-line.status-under .today-line-value{color:var(--negative-on-dark);}
-  @media (max-width:759px){ .today-line:not([hidden]){display:flex;} }
-
   /* The phone header off Overview: the tab's name and the header buttons on
-     one line, no Today bar. Overview keeps the greeting and the bar; every
-     other tab had them as a quarter of the screen above its own content, and
-     the clock button in the bottom bar already says where today stands. */
+     one line. Overview has the sky; every other tab had a greeting and a bar
+     as a quarter of the screen above its own content, and the clock button in
+     the bottom bar already says where today stands. */
   .head-tab-name{display:none;}
   /* The name of the tab, at every width. It was phone-only, and a pointer got
      "Hello Frame" above the Log, the Calendar and Settings alike: a greeting
@@ -2068,7 +2055,6 @@
        320px screen. */
     body.head-compact .head-inner .head-title{white-space:nowrap;}
     .head-inner .head-right{width:auto; flex:0 1 auto; max-width:100%;}
-    body.head-compact .today-line:not([hidden]){display:none;}
     /* Only for your own record with no photo (body.own-monogram, set by
        renderPersonCard). With a photo the card is the one image in the app and
        stays; on someone else's record it says whose days these are. */
@@ -2350,8 +2336,8 @@
 
   /* ---------- Overview ----------
      The reference grid, with the four figures pulled to the top: they lead
-     right under the "Hello" greeting, then portrait, day-types dial and
-     roster across the middle, then the clock panel. The panel is sized to
+     right under the sky (the heading, with the greeting and the clock), then
+     portrait, day-types dial and Coming up. The panel is sized to
      whatever is left of the viewport rather than to its content, so this
      screen never scrolls — the roster scrolls inside its own card instead.
      Below the grid breakpoint the sections simply stack in DOM order (stats
@@ -2375,17 +2361,11 @@
   .tab-panel.overview-panel.is-first-run.active{
     display:flex; flex-direction:column; gap:var(--space-3);
   }
-  /* The clock is second by explicit order rather than by DOM position: Coming
-     up sits above it in source (it belongs beside the portrait in the data
-     layout) and is real information here too, but not the thing this screen
-     is for on day one. */
   .overview-panel.is-first-run > .first-run-card{order:1;}
-  .overview-panel.is-first-run > .quick-clock{order:2;}
   .overview-panel.is-first-run > .coming-up{order:3;}
   /* gap owns the rhythm once the panel is a flex column; the per-section
      margins would otherwise stack on top of it. */
-  .overview-panel.is-first-run > section,
-  .overview-panel.is-first-run > .quick-clock{margin-bottom:0;}
+  .overview-panel.is-first-run > section{margin-bottom:0;}
   .first-run-card{padding:32px 24px;}
   /* One rule for both tabs: with nothing logged, the panel IS the first-run
      card. sr-only survives because the panel's accessible heading is not
@@ -2406,7 +2386,7 @@
   .first-run-card .first-run-sub{max-width:34ch;}
 
   /* Wide screens: hold the column to a readable width instead of stretching
-     one card and one clock panel across 1440px. The panel keeps the frame's
+     one card across 1440px. The panel keeps the frame's
      "one screen" flex behaviour it has on every other tab. */
   @media (min-width:1100px){
     .tab-panel.overview-panel.is-first-run.active{
@@ -2442,34 +2422,32 @@
          to push a 720px window with two banners up over the edge. The cards in
          it degrade gracefully well below that — the portrait crops, the dial
          has its own clamp, Coming up scrolls in its own card. */
-      grid-template-rows:auto minmax(150px,1fr) auto;
-      /* Coming up sits level with the photo and Day Types rather than
-         running down beside the clock as well: a short list in a column the
-         frame's full height was mostly empty card. The clock takes the
-         width instead. */
+      grid-template-rows:auto minmax(150px,1fr);
+      /* The clock is not in here: it is in the sky, in the heading above. */
       grid-template-areas:
         "stats    stats  stats"
-        "portrait format coming"
-        "clock    clock  clock";
+        "portrait format coming";
       /* Whatever the frame has left after the header, any banner and the
          footer — the same "one screen" rule every other tab now follows. This
          was a measured height (fitOverview() wrote --ov-chrome on every resize)
          back when the page was still a scrolling document. */
       flex:1 1 auto;
       /* No floor on the box — the rows carry their own (the figures' content,
-         the 210px portrait row, the clock panel), so a frame too short for all
-         three scrolls the panel by the difference instead of crushing them.
+         the 150px portrait row), so a frame too short for both
+         scrolls the panel by the difference instead of crushing them.
          A 480px floor here did the same job while the page could still grow,
          but inside the frame it was the one thing that could push the footer
          off the bottom: two banners on a 768px screen leave less than 480. */
       min-height:0;
+      /* No room kept for a scrollbar that a window this tall does not need:
+         it set the cards 10px in from the sky above them. */
+      scrollbar-gutter:auto;
     }
     .overview-panel > section{margin-bottom:0;}
     .overview-panel .portrait-card{min-height:0;}
     .overview-panel > .portrait-card{grid-area:portrait;}
     .overview-panel > .format-card{grid-area:format;}
     .overview-panel > .coming-up{grid-area:coming;}
-    .overview-panel > .quick-clock{grid-area:clock;}
     .overview-panel > .stats-row{grid-area:stats;}
     /* The scroll-shadow covers on .tab-panel.active are --card, which is
        right for a panel inside the white tab card. The Overview sits on the
@@ -2517,7 +2495,6 @@
        min-width:1100px block below now sizes every stat card in the app
        identically, Overview included. If this row ever needs its height back,
        it comes from the grid — not from making one tab's type smaller. */
-    .overview-panel .quick-clock{padding:16px 20px;}
     /* At the grid's own narrow end (1100-1350px-ish) the portrait column is
        the tightest of the three, and an ordinary name ("Aseel Thalnoon")
        collided with the status pill and lost characters to the ellipsis —
@@ -2613,7 +2590,7 @@
      whole breakdown as its aria-label. */
   /* overflow:hidden is a guard, not a layout tool: the dial is the only part
      that flexes, so anything that cannot fit has to be it, and a stray
-     overhang would land on the clock panel below rather than clip. */
+     overhang would land on the card below rather than clip. */
   /* .card.format-card, not .format-card: the generic .card{padding:24px 24px
      24px} rule sits later in the sheet, and at equal specificity source order
      wins — this card's own tighter padding (every pixel here is a pixel the
@@ -2820,9 +2797,11 @@
      later, generic .card padding wins at equal specificity. */
   .card.coming-up{display:flex; flex-direction:column; min-height:0; padding:16px 20px 16px;}
   .coming-up h2{margin:0 0 6px; font-size:19px;}
+  /* No overscroll-behavior here: on Android it held the page still under a
+     finger that began on this list, even with nothing in the list to scroll. */
   .coming-up-list{
     display:flex; flex-direction:column; list-style:none; margin:0; padding:0;
-    flex:1 1 auto; min-height:0; overflow-y:auto; overscroll-behavior:contain;
+    flex:1 1 auto; min-height:0; overflow-y:auto;
     /* Gutter for the scrollbar, pulled back out again so rows still sit flush
        with the card's padding when there is nothing to scroll. */
     padding-inline-end:8px; margin-inline-end:-8px;
@@ -2994,66 +2973,196 @@
      hide every .btn anywhere that carries the attribute, which is a change to
      behaviour this stylesheet has never had, and not this change's to make. */
   .qc-btn[hidden]{display:none;}
-  /* The finished day's report, in the panel's own on-dark secondary. Not
-     --muted: that step is measured against the light surfaces, and this sits
-     on the one dark region in the layout. */
-  .qc-done{
-    margin:0; font-size:13px; color:var(--muted-on-dark);
-    display:flex; align-items:center; min-height:44px;
-  }
+  /* The finished day in one sentence, for a screen reader: the sky shows the
+     same facts as a figure, two times and a sun that has gone down. */
   .qc-done[hidden]{display:none;}
 
-  .quick-clock{
-    position:relative; overflow:hidden;
-    display:flex; align-items:center; justify-content:space-between; flex-wrap:wrap; gap:14px;
+  /* ---------- The sky ----------
+     The Overview's heading: Riyadh's financial district seen across the
+     highway, in the light of the hour, with today drawn on it. src/sky.js puts
+     the pictures, the sun and the metro into .sky; the words are the page's
+     own. Its colours are the hour's, not the palette's, and so the same in all
+     seven themes and in light and dark (owner, 2026-12-29).
+
+     The words never sit on a bare picture. .sky-veil darkens the side and the
+     foot they stand on, and tests/regression/sky.js measures the real pixels
+     behind them at every hour.
+
+     --tall chooses between two pictures of the one scene, 6.3 : 1 and 1.6 : 1.
+     src/sky.js reads it from here, so the choice is made in one place. */
+  .head-panel{container-type:inline-size; margin:0 auto; max-width:1216px;}
+  .sky, .quick-clock, .sky-end, body.head-compact .qc-push{display:none;}
+  /* The one near-black that anything darker than the picture is made of: the
+     buttons' glass, the two little time labels, the note, the shade at night. */
+  .head-sky{--glass:18, 18, 27;}
+  body:not(.head-compact) .head-panel{
+    border-radius:calc(var(--radius) + 6px); overflow:hidden; box-shadow:var(--shadow-md); background:var(--rail);
+  }
+  body:not(.head-compact) .head-sky{
+    --tall:0; --hz:86.5%; --veil:12, 28, 50;
+    position:relative; overflow:hidden; isolation:isolate; box-sizing:border-box; color:#fff;
+    display:flex; flex-direction:column; justify-content:space-between; gap:20px;
+    min-height:clamp(210px, 28vh, 268px); padding:20px 26px 22px;
+  }
+  html[data-hour="dawn"] .head-sky{--veil:30, 28, 52;}
+  html[data-hour="sunset"] .head-sky{--veil:28, 20, 42;}
+  html[data-hour="night"] .head-sky{--veil:4, 8, 18;}
+  @media (min-height:501px){
+    @container (max-width:560px){
+      body:not(.head-compact) .head-sky{--tall:1; --hz:64.5%; min-height:max(304px, 60.8cqw);}
+    }
+  }
+  body:not(.head-compact) .head-sky > .sky{display:block;}
+  .sky{position:absolute; inset:0; z-index:0; overflow:hidden; background:#22334A; pointer-events:none;}
+  /* The whole view is mirrored for a page read from the right: the words are
+     on the other side, and so is the open sky they need. */
+  html[dir="rtl"] .sky{transform:scaleX(-1);}
+  .sky-air, .sky-cloud, .sky-land{position:absolute; inset:0; opacity:0; transition:opacity 1.6s ease;}
+  .sky-air{bottom:auto; height:var(--hz);}
+  .sky-air.is-dawn{background:linear-gradient(#5A6F98, #9C9DB4 38%, #D9B9A8 70%, #F1D3AE);}
+  .sky-air.is-day{background:linear-gradient(#4F7CB0, #8AABCB 45%, #C0CDD9 80%, #D8D5CD);}
+  .sky-air.is-sunset{background:linear-gradient(#46557C, #85788F 36%, #CB9379 68%, #F2B878);}
+  .sky-air.is-night{background:linear-gradient(#070D1B, #111F35 50%, #22334A 82%, #4A4344);}
+  html[data-hour="dawn"] :is(.sky-air.is-dawn, .sky-cloud[data-part="dawn"]),
+  html[data-hour="day"] :is(.sky-air.is-day, .sky-cloud[data-part="day"]),
+  html[data-hour="sunset"] :is(.sky-air.is-sunset, .sky-cloud[data-part="sunset"]),
+  html[data-hour="night"] .sky-air.is-night, .sky-land.is-on{opacity:1;}
+  .sky-clouds{position:absolute; inset:0;}
+  .sky-cloud{width:112%; max-width:none; height:var(--hz); object-fit:cover; animation:skyDrift 160s ease-in-out infinite alternate;}
+  @keyframes skyDrift{from{transform:none;} to{transform:translateX(-10%);}}
+  /* The box is the picture's own shape, so src/sky.js can say where a tower or
+     the metro line is as a share of it. */
+  .sky-lands{position:absolute; inset-block:0; right:0; aspect-ratio:3520 / 560;}
+  .sky-lands img{position:absolute; inset:0; width:100%; height:100%; max-width:none; object-fit:cover; object-position:100% 100%;}
+  .sky-rise, .sky-rise > div, .sky-line{position:absolute; inset:0;}
+  .sky-rise img{will-change:transform;}
+  .sky-line{-webkit-mask:linear-gradient(90deg, transparent 68.5%, #000 70%); mask:linear-gradient(90deg, transparent 68.5%, #000 70%);}
+  .sky-train{
+    position:absolute; top:89%; left:0; width:4.4%; height:3px; opacity:0; border-radius:1px 2px 0 0;
+    --gap:rgba(var(--glass),.8);
     background:
-      radial-gradient(480px 160px at 90% -20%, rgba(var(--gold-rgb),.13), transparent 65%),
-      linear-gradient(135deg, var(--ink-900), var(--ink-950));
-    border-radius:var(--radius); padding:16px 24px; margin-bottom:8px; box-shadow:var(--shadow-md);
+      linear-gradient(90deg, transparent 24.4%, var(--gap) 24.4% 25%, transparent 25% 49.7%, var(--gap) 49.7% 50.3%, transparent 50.3% 75%, var(--gap) 75% 75.6%, transparent 75.6%),
+      linear-gradient(#F4F2EC 34%, #39424C 34% 74%, #D9D6CE 74%);
   }
-  /* The focal moment: a successful punch blooms the SAME radial glow already
-     baked into the panel's own background (same 90% -20% origin, same lime),
-     rather than a distinct effect — the panel earning its one-dark-region
-     exception (DESIGN.md) is the whole reason to author motion here at all.
-     A pseudo-element, not the base gradient's own alpha, so the idle panel
-     is unaffected and pulseQuickClock() (app.js) only ever retriggers this
-     layer. Bounded by .quick-clock's own overflow:hidden above. */
-  .quick-clock::before{
-    content:""; position:absolute; inset:0; pointer-events:none;
-    background:radial-gradient(480px 220px at 90% -20%, rgba(var(--gold-rgb),.55), transparent 65%);
-    opacity:0;
+  html:not([data-hour="day"]) .sky-train{
+    background:
+      linear-gradient(90deg, transparent 24.4%, var(--gap) 24.4% 25%, transparent 25% 49.7%, var(--gap) 49.7% 50.3%, transparent 50.3% 75%, var(--gap) 75% 75.6%, transparent 75.6%),
+      linear-gradient(#8D8A90 30%, #FFE2A8 30% 78%, #5B5860 78%);
+    box-shadow:0 0 5px rgba(255,214,140,.5);
   }
-  .quick-clock.punched::before{animation:quickClockPulse .8s var(--ease-soft);}
-  @keyframes quickClockPulse{
-    0%{opacity:0; transform:scale(.88);}
-    40%{opacity:1; transform:scale(1.04);}
-    100%{opacity:0; transform:scale(1.16);}
+  .sky-veil{
+    position:absolute; inset:0;
+    background:
+      linear-gradient(80deg, rgba(var(--veil),.74), rgba(var(--veil),.46) 24%, transparent 46%),
+      linear-gradient(rgba(var(--veil),.34), transparent 34%);
   }
-  .quick-clock-time{display:flex; flex-direction:column; gap:2px; position:relative;}
-  .qc-label{font-size:11px; text-transform:uppercase; letter-spacing:.1em; color:var(--gold-light);}
-  .qc-time{font-family:var(--font-num); font-weight:700; font-size:27px; color:#fff; font-variant-numeric:tabular-nums; letter-spacing:.01em;}
-  .qc-date{font-size:11.5px; color:var(--muted-on-dark); margin-top:1px;}
+  html[data-theme="dark"] .sky-veil{background:linear-gradient(80deg, rgba(var(--veil),.78), rgba(var(--veil),.5) 26%, rgba(var(--glass),.2) 48%);}
+  /* Narrower, the towers come in under the words: more of it is shaded. */
+  @container (max-width:900px){
+    .sky-veil, html[data-theme="dark"] .sky-veil{
+      background:
+        linear-gradient(80deg, rgba(var(--veil),.8), rgba(var(--veil),.62) 44%, rgba(var(--veil),.12) 78%),
+        linear-gradient(rgba(var(--veil),.34), transparent 40%);
+    }
+  }
+  @media (min-height:501px){
+    @container (max-width:560px){
+      .sky-lands{right:auto; left:50%; transform:translateX(-50%); aspect-ratio:1500 / 912;}
+      .sky-line{-webkit-mask:linear-gradient(90deg, transparent 48%, #000 51%); mask:linear-gradient(90deg, transparent 48%, #000 51%);}
+      .sky-train{top:66%; width:9%;}
+      .sky-veil{background:linear-gradient(rgba(var(--veil),.66), rgba(var(--veil),.3) 24%, transparent 40%, transparent 48%, rgba(var(--veil),.68) 68%, rgba(var(--veil),.8));}
+      html[data-theme="dark"] .sky-veil{background:linear-gradient(rgba(var(--veil),.6), rgba(var(--glass),.1) 38%, rgba(var(--glass),.12) 48%, rgba(var(--veil),.7) 66%, rgba(var(--veil),.86));}
+    }
+  }
+  /* The sun, its path, the moon and the stars. */
+  .sky-draw{position:absolute; inset:0; width:100%; height:100%; display:block;}
+  .sky-star{fill:#fff; opacity:0; transition:opacity 1.6s ease;}
+  .sky-disc{fill:#FFFDF3; transition:fill 1.4s ease;}
+  .sky-moon{fill:#F2EFE4; opacity:0;}
+  .sky-path{fill:none; stroke:#fff; stroke-width:1.5; stroke-dasharray:1 7; stroke-linecap:round; opacity:.5;}
+  .sky-path.is-done{stroke-dasharray:none; opacity:.8;}
+  .sky-dot{fill:#fff;}
+  .sky .g0, .sky .g1{stop-color:#FFF9E3; stop-opacity:.95;}
+  .sky .g1{stop-opacity:.7;}
+  .sky .g2{stop-color:#FFF1C9; stop-opacity:.2;}
+  .sky .g3{stop-color:#FFF1C9; stop-opacity:0;}
+  html[data-hour="dawn"] .sky :is(.g0, .g1){stop-color:#FFE9C4;}
+  html[data-hour="dawn"] .sky :is(.g2, .g3){stop-color:#FFC58E;}
+  html[data-hour="dawn"] .sky .g2{stop-opacity:.42;}
+  html[data-hour="sunset"] .sky-disc{fill:#FFE9BE;}
+  html[data-hour="sunset"] .sky :is(.g0, .g1){stop-color:#FFD795;}
+  html[data-hour="sunset"] .sky :is(.g2, .g3){stop-color:#FF9F5A;}
+  html[data-hour="sunset"] .sky .g2{stop-opacity:.5;}
+  html[data-hour="night"] .sky-star{opacity:.6;}
+  html[data-hour="night"] .sky-disc{opacity:0;}
+  html[data-hour="night"] .sky-moon{opacity:.95;}
+  html[data-hour="night"] .sky-path.is-done{opacity:.3;}
+  html[data-hour="night"] .sky :is(.g0, .g1){stop-color:#C9D6E6; stop-opacity:.3;}
+  html[data-hour="night"] .sky :is(.g2, .g3){stop-color:#9DB4D0;}
+  html[data-hour="night"] .sky .g2{stop-opacity:.08;}
+  @media (prefers-reduced-motion: reduce){
+    .sky-cloud{animation:none !important;}
+  }
+
+  /* The words on it. */
+  body:not(.head-compact) .head-inner{position:relative; z-index:1; width:100%; box-sizing:border-box; align-items:flex-start; flex-wrap:nowrap;}
+  body:not(.head-compact) .head-inner .head-right{width:auto; flex:0 0 auto;}
+  body:not(.head-compact) .head-title{font-size:30px; line-height:1.25; color:#fff;}
+  body:not(.head-compact) .head-date{display:block; color:rgba(255,255,255,.92);}
+  body:not(.head-compact) .head-action{
+    background:rgba(var(--glass),.42); color:#fff; box-shadow:inset 0 0 0 1px rgba(255,255,255,.3);
+    -webkit-backdrop-filter:blur(14px); backdrop-filter:blur(14px);
+  }
+  body:not(.head-compact) .head-action:hover{background:rgba(var(--glass),.6);}
+  .sky-end{
+    position:absolute; z-index:1; top:calc(var(--sun-y, 84%) + 7px); padding:2px 8px; border-radius:var(--radius-pill);
+    background:rgba(var(--glass),.72); color:#fff; font-size:12px; font-weight:500; line-height:1.4; white-space:nowrap;
+  }
+  .sky-end.is-start{inset-inline-start:calc(var(--sun-x, 43%) - 12px);}
+  .sky-end.is-end{inset-inline-end:calc(var(--sun-x, 40px) - 12px);}
+  body:not(.head-compact) .head-sky:not(.is-tight) > .sky-end:not(:empty){display:block;}
+
+  .quick-clock{position:relative; z-index:1; align-items:flex-end; flex-wrap:wrap; gap:14px 30px;}
+  body:not(.head-compact) .head-sky > .quick-clock{display:flex;}
+  .quick-clock-time{display:flex; flex-direction:column; gap:2px; min-width:0;}
+  .qc-label{font-size:14px; color:rgba(255,255,255,.92);}
+  .qc-time{
+    font-family:var(--font-num); font-weight:900; font-size:40px; line-height:1.05; letter-spacing:-.03em;
+    color:#fff; font-variant-numeric:tabular-nums;
+  }
+  .qc-date{font-size:14px; color:rgba(255,255,255,.94); min-height:1.4em;}
   .quick-clock-actions{display:flex; gap:10px; flex-wrap:wrap; position:relative;}
   .qc-btn{display:inline-flex; align-items:center; gap:8px;}
-  .quick-clock .btn.qc-btn{background:var(--gradient-gold); border-color:var(--gold); color:var(--ink-on-gold);}
-  .quick-clock .btn.secondary.qc-btn{background:rgba(255,255,255,.08); border-color:rgba(255,255,255,.22); color:#fff;}
-  /* The note now lives INSIDE the clock panel, so it takes the dark-surface
-     text colours — var(--muted) measures 2.1:1 on that panel and was the
-     colour it inherited when it sat on the canvas below. :empty keeps it from
-     reserving a line before the first punch of the day. */
+  .quick-clock .btn.qc-btn{
+    background:var(--gradient-gold); border-color:var(--gold); color:var(--ink-on-gold);
+    min-height:46px; padding:0 22px; border-radius:var(--radius-pill); font-size:15px; box-shadow:0 6px 20px rgba(0,0,0,.28);
+  }
+  .quick-clock .btn.secondary.qc-btn{
+    background:rgba(var(--glass),.5); border-color:rgba(255,255,255,.4); color:#fff; box-shadow:none;
+    -webkit-backdrop-filter:blur(14px); backdrop-filter:blur(14px);
+  }
+  /* Somebody else's record: the sky says their day, and the button is yours. */
+  body.is-viewing .quick-clock-actions{opacity:.5;}
+  /* The round button in the bottom bar is the clock on a phone, whatever is
+     recorded: it clocks in, clocks out, and opens today once it is done. */
+  @media (max-width:760px){ .quick-clock-actions{display:none;} }
+  /* What a punch came to. A saved one is drawn by the flood and answered by
+     the sky, so its sentence is there to be spoken; one that failed is shown,
+     on its own ground because the sky under it can be any colour. */
   .qc-note{
-    flex-basis:100%; margin:0; font-size:11.5px;
-    color:var(--muted-on-dark); position:relative;
+    flex-basis:100%; margin:0; font-size:13px; color:#fff; position:relative; width:fit-content; max-width:100%;
+    background:rgba(var(--glass),.72); padding:6px 12px; border-radius:var(--radius-sm); box-sizing:border-box;
   }
   .qc-note:empty{display:none;}
-  .qc-note.success{color:var(--positive-on-dark);}
+  .qc-note.success{position:absolute; width:1px; height:1px; padding:0; margin:-1px; overflow:hidden; clip-path:inset(50%); white-space:nowrap;}
   .qc-note.pulse{animation:fadeIn .3s var(--ease-soft);}
-  /* Notifications off on this device: one row across the bottom of the panel,
-     in the panel's quiet text colour, with a text button. */
+  /* Notifications off on this device: one quiet row under the view, in the
+     same frame, with a text button (owner, 2026-12-29: kept). */
   .qc-push{
-    flex-basis:100%; display:flex; align-items:center; gap:8px; position:relative;
-    margin:-4px 0 -6px; color:var(--muted-on-dark); font-size:12px;
+    display:flex; align-items:center; gap:8px; padding:0 14px 0 26px;
+    background:var(--rail); color:var(--muted-on-dark); font-size:12px;
   }
+  html[dir="rtl"] .qc-push{padding:0 26px 0 14px;}
   .qc-push[hidden]{display:none;}
   .qc-push > svg{flex-shrink:0;}
   .qc-push-text{flex:1 1 auto; min-width:0;}
@@ -3065,6 +3174,38 @@
   .qc-push-btn{font-weight:700; text-decoration:underline; text-underline-offset:3px; padding:0 6px;}
   .qc-push-hide{min-width:44px; color:var(--muted-on-dark);}
   @media (min-width:1100px){ .qc-push-btn, .qc-push-hide{min-height:32px;} .qc-push-hide{min-width:32px;} }
+
+  /* The sky's place on the page: the cards' own width on a computer, the whole
+     top of the screen on a phone. The status bar's height goes inside it. */
+  body:not(.head-compact) .ledger-head{padding:calc(14px + env(safe-area-inset-top)) 32px 0;}
+  body:not(.head-compact) main{padding-top:var(--space-3);}
+  @media (max-width:860px){ body:not(.head-compact) .ledger-head{padding:calc(14px + env(safe-area-inset-top)) 14px 0;} }
+  @media (max-width:760px){
+    body:not(.head-compact) .ledger-head{padding:0;}
+    body:not(.head-compact) .head-panel{border-radius:0 0 30px 30px;}
+    body:not(.head-compact) .head-sky{padding:calc(16px + env(safe-area-inset-top)) 16px 18px;}
+    body:not(.head-compact) .head-inner{align-items:center;}
+    body:not(.head-compact) .head-inner .head-title{font-size:19px; line-height:1.2;}
+    body:not(.head-compact) .head-date{display:none;}
+    .hello{display:block; overflow-wrap:normal; font-size:13px; font-weight:500; letter-spacing:0; color:rgba(255,255,255,.94);}
+    body:not(.head-compact) .head-actions{gap:6px; flex-wrap:nowrap;}
+    .qc-time{font-size:36px;}
+    .qc-push, html[dir="rtl"] .qc-push{padding:0 16px;}
+  }
+  /* The name, and not the initials of it, when there is room for one. */
+  @media (max-width:379px){ body.own-monogram:not(.head-compact) .head-avatar{display:none;} }
+  /* The Arabic for AM and PM hangs below the line the figures stand on. */
+  html[lang="ar"] .qc-time{line-height:1.3;}
+  /* A phone on its side: the wide picture, and less of it. */
+  @media (max-height:500px){
+    body:not(.head-compact) .head-sky{min-height:158px; gap:10px; padding-bottom:14px;}
+    .qc-time{font-size:30px;}
+  }
+  /* The clock in the sky says it already, larger. */
+  body:not(.head-compact) .rail .seal{display:none;}
+  @media (prefers-reduced-transparency:reduce){
+    body:not(.head-compact) .head-action, .quick-clock .btn.secondary.qc-btn{background:rgb(var(--glass)); -webkit-backdrop-filter:none; backdrop-filter:none;}
+  }
 
   /* ---------- The punch, shown ----------
      Clocking in or out is the one thing most people open this app to do, and
@@ -3084,7 +3225,7 @@
      control, grown to --pr, the distance to the farthest corner (playPunchFlood
      in app.js measures all three).
 
-     Inside a host (the Overview's clock panel, the sticky bar) it is that
+     Inside a host (the Overview's sky, the sticky bar) it is that
      host's own box and padding, and its text is set in the panel's own three
      sizes so the live clock appears to freeze into the recorded time. On a
      phone there is no host: it takes the screen. */
@@ -3105,10 +3246,6 @@
   .punch-flood::before{
     content:""; position:absolute; inset:0; background:var(--pf-solid); opacity:.38;
   }
-  /* align-content:flex-start keeps the one flex line at its natural height at
-     the top of the box, which is exactly how the panel underneath lays out its
-     own first row -- so the words land on the words they replace, whether or
-     not the note below has added a second row. */
   .punch-flood-fill{
     position:absolute; inset:0; border-radius:inherit; padding:inherit;
     display:flex; flex-wrap:wrap; align-items:center; align-content:flex-start;
@@ -3121,8 +3258,7 @@
   /* The three lines ARE .qc-label, .qc-time and .qc-date -- playPunchFlood()
      gives them those classes -- so they take the panel's own sizes at every
      breakpoint and land on the words they replace to the pixel. Only the
-     colour is the flood's. A second copy of those sizes here would have been
-     right at 1440px and 8px out at 780, where the panel's time steps down. */
+     colour is the flood's. */
   .punch-flood .punch-flood-label{
     font-weight:700; color:inherit;
     animation:punchTextIn .4s var(--ease-soft) .28s both;
@@ -3166,6 +3302,11 @@
     stroke-dasharray:1; stroke-dashoffset:1;
     animation:punchCheck .32s var(--ease-snap) .46s both;
   }
+
+  /* Over the sky the words are put on the ones they replace by
+     playPunchFlood(), which knows where those are; the mark takes the far
+     corner, level with them. */
+  .head-sky > .punch-flood .punch-flood-fill{align-items:flex-end; align-content:flex-end; justify-content:flex-end;}
 
   /* The sticky bar is one line tall: the label and the time share it. */
   .punch-flood.is-bar .punch-flood-fill{align-content:center;}
@@ -4593,7 +4734,7 @@
 
   /* A palette or mode picked in Settings crossfades (src/motion.js,
      crossfade); a little slower than the base so the change reads as one. */
-  ::view-transition-old(root), ::view-transition-new(root){animation-duration:var(--dur-slow);}
+  ::view-transition-old(root), ::view-transition-new(root){animation-duration:.6s; animation-timing-function:ease;}
 
   /* A dot on the Recap item, from the 1st of a month until that month's
      finished recap is opened. Gold-deep on the bottom bar's white, gold on
@@ -4859,7 +5000,7 @@
   .first-run-clock-label{font-size:13px; font-weight:600; color:var(--ink);}
   .first-run-clock:disabled{cursor:default; opacity:.45;}
   .first-run-links{display:flex; flex-wrap:wrap; justify-content:center; gap:4px 18px;}
-  .overview-panel.is-first-run .quick-clock-actions{display:none;}
+  body.first-run .quick-clock-actions{display:none;}
   .first-run-title{font-family:var(--font-display); font-size:16px; color:var(--ink); margin:2px 0 0;}
   .first-run-sub{font-size:12.5px; color:var(--muted); line-height:1.6; margin:0;}
   .first-run-sub strong{color:var(--ink-600);}
@@ -5342,8 +5483,6 @@
     main{padding:20px 14px 0;}
     .card{padding:16px;}
     .head-right{width:100%; justify-content:space-between; flex-wrap:wrap; gap:10px;}
-    .quick-clock{padding:16px;}
-    .qc-time{font-size:23px;}
   }
   /* .stat-card alone (not the rest of the 860px block above) runs to 1099px:
      the rail stays visible and .stats-row stays a 4-up auto-fit grid across
@@ -7364,7 +7503,7 @@
   @media (max-width:760px){
     .format-period, .cu-when, .on-target,
     .stat-detail, .team-per, .team-daycount, .activity-row-time, .activity-row-desc,
-    .console-nav-desc, .qc-date, .filter-count, .period-meta, .push-device-since,
+    .console-nav-desc, .filter-count, .period-meta, .push-device-since,
     .notif-item-meta, .away-week-range,
     .team-stats .stat-detail, .row-actions button{font-size:12px;}
   }
@@ -7743,7 +7882,14 @@
 </aside>
 
 <div class="shell">
+<!-- On the Overview this heading is the sky (owner, 2026-12-29): the greeting,
+     the day and the clock on one lit view, drawn by src/sky.js into .sky. On
+     every other tab the same element is the plain heading it was, and the
+     scene, the clock and the line under them are not on the page. -->
 <header class="ledger-head">
+<div class="head-panel">
+<div class="head-sky" id="headSky">
+  <div class="sky" aria-hidden="true"></div>
   <div class="head-inner">
     <!-- No eyebrow. "Personal Time Record" above the greeting was a label for
          a page that already says what it is, and the tab name beside it
@@ -7760,8 +7906,11 @@
       <!-- Two names for one heading. Overview greets; every other tab on a
            phone shows the tab's own name on one thin line (body.head-compact,
            set by activateTab()), so the content starts near the top instead
-           of under a greeting, three buttons and the Today bar. -->
-      <h1 class="head-title display"><span id="headGreeting">Attendance</span><span class="head-tab-name" id="headTabName"></span></h1>
+           of under a greeting and three buttons. -->
+      <div class="head-words">
+        <h1 class="head-title display"><span id="headGreeting">Attendance</span><span class="head-tab-name" id="headTabName"></span></h1>
+        <p class="head-date" id="liveDate">—</p>
+      </div>
     </div>
     <!-- Admin, Settings and Sign Out all have a rail equivalent now (the rail
          proxies to these same buttons — see the .rail-item click handler in
@@ -7817,6 +7966,55 @@
       </div>
     </div>
   </div>
+
+  <section class="quick-clock">
+    <!-- Written once a second by paintDay() in app.js, from words() in
+         src/sky.js: the time and what is left of the day on a computer, when
+         you can leave on a phone. -->
+    <div class="quick-clock-time">
+      <span class="qc-label" id="skyLabel">Right now</span>
+      <span class="qc-time" id="liveClock">—</span>
+      <span class="qc-date" id="skySub"></span>
+    </div>
+    <!-- One control, three states; renderClockControls() drives all of it.
+         A fixed In/Out pair could always offer "Clock Out Now", including on a
+         day with nothing open — where it wrote a clock-out onto a day with no
+         clock-in and left a permanent row scoring no hours. The button now
+         carries only the action that is actually available, and a finished day
+         reports the shift instead of offering a punch that would overwrite it. -->
+    <div class="quick-clock-actions">
+      <p class="qc-done sr-only" id="qcDoneText" hidden></p>
+      <button type="button" class="btn qc-btn" id="qcClockBtn" data-clock-action="in">
+        <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.3" stroke-linecap="round" stroke-linejoin="round" id="qcClockIcon"><path d="M15 3h4a2 2 0 0 1 2 2v14a2 2 0 0 1-2 2h-4M10 17l5-5-5-5M15 12H3"/></svg>
+        <span id="qcClockLabel">Clock In Now</span>
+      </button>
+      <button type="button" class="btn secondary qc-btn" id="qcEditBtn" hidden>
+        <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.3" stroke-linecap="round"><path d="M4 20h4L18 10l-4-4L4 16v4z"/></svg>
+        Edit Today
+      </button>
+    </div>
+    <!-- role/aria-live so the punch is spoken, not just drawn. showQcNote()
+         also toasts whenever this node is off screen (another tab), which is
+         where the announcement actually comes from on those surfaces. -->
+    <p class="qc-note" id="qcStatusNote" role="status" aria-live="polite"></p>
+  </section>
+  <!-- The two ends of the sun's path. -->
+  <span class="sky-end is-start" id="skyStart"></span>
+  <span class="sky-end is-end" id="skyEnd"></span>
+</div>
+  <!-- Notifications are off on this device: said here, quietly, instead of
+       in a dialog on every open. The dialog comes once, after the first
+       clock-in on the device (askPushOnce); this line stays until they are
+       on, or for 30 days after its × (renderPushLine in app.js). -->
+  <div class="qc-push" id="pushLine" hidden>
+    <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M18 9a6 6 0 0 0-9.3-5M6 9c0 5-2 6.5-2 6.5h11"/><path d="M13.7 20a2 2 0 0 1-3.4 0M3 3l18 18"/></svg>
+    <span class="qc-push-text" id="pushLineText"></span>
+    <button type="button" class="qc-push-btn" id="pushLineBtn">Turn On</button>
+    <button type="button" class="qc-push-hide" id="pushLineHideBtn" aria-label="Hide this for 30 days" title="Hide for 30 days">
+      <svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" aria-hidden="true"><path d="M6 6l12 12M18 6L6 18"/></svg>
+    </button>
+  </div>
+</div>
 </header>
 
 <main id="main" tabindex="-1">
@@ -7824,23 +8022,6 @@
   <!-- Notices (.reminder) show through the .show class alone. They used to
        also carry an inline style="display:none", which outranks any class
        selector, so .reminder.show{display:flex} could never take effect. -->
-  <!-- The phone's answer to "where do I stand right now". The rail carries
-       this on a pointer, and the rail does not exist below 760px — so the one
-       device PRODUCT.md calls primary was the one that never showed whether
-       you were clocked in. Same two facts as the rail seal, same source
-       (renderTodayStatus), laid out for a screen that is read at arm's length. -->
-  <div class="today-line" id="todayLine" hidden>
-    <!-- While a shift is open the label says when it started and the second
-         line says how far the target is; the figure is time elapsed, repainted
-         each minute by paintLiveShift() in app.js. Any other state is the one
-         label and the one figure this line always had. -->
-    <span class="today-line-text">
-      <span class="today-line-label" id="todayLineLabel">Today</span>
-      <span class="today-line-sub" id="todayLineSub" hidden></span>
-    </span>
-    <span class="today-line-value" id="todayLineValue">—</span>
-  </div>
-
   <!-- The record failed to load, or the screen is showing the copy kept on
        this device because the server could not be reached. Says so for as
        long as it is true, at the top of every tab: it used to sit inside
@@ -7935,9 +8116,9 @@
   <!-- Overview. Everything that used to sit stacked above the tab strip is a
        tab of its own now, so switching views replaces the screen instead of
        scrolling past the same four cards every time. The four figures lead,
-       right under the "Hello" greeting in the header, since they're the
-       numbers people check first; the portrait/day-types/roster row and the
-       clock come after. -->
+       right under the sky in the heading, which has the greeting and the
+       clock, since they're the numbers people check first; the
+       portrait/day-types/coming-up row comes after. -->
   <div class="tab-panel overview-panel active" id="tab-overview" role="tabpanel" aria-labelledby="tabbtn-overview" tabindex="0">
 
   <!-- Day one. The four figures, the portrait and the Day Types dial are all
@@ -7959,7 +8140,7 @@
            control now, painted by renderClockControls() like the others --
            Clock In, then Clock Out while the first day is open -- and the
            panel's own clock button below steps aside while this card shows
-           (.overview-panel.is-first-run .quick-clock-actions). Hand entry is
+           (body.first-run .quick-clock-actions). Hand entry is
            still one tap away, as the second link. -->
       <button type="button" class="first-run-clock" id="firstRunClockBtn" data-clock-action="in" aria-label="Clock in">
         <span class="first-run-clock-disc">
@@ -8068,47 +8249,6 @@
     </div>
     <div class="skeleton-overlay">
       <span class="skeleton" style="width:150px; height:150px; border-radius:50%;"></span>
-    </div>
-  </section>
-
-  <section class="quick-clock">
-    <div class="quick-clock-time">
-      <span class="qc-label">Right now</span>
-      <span class="qc-time" id="liveClock">—</span>
-      <span class="qc-date" id="liveDate">—</span>
-    </div>
-    <!-- One control, three states; renderClockControls() drives all of it.
-         A fixed In/Out pair could always offer "Clock Out Now", including on a
-         day with nothing open — where it wrote a clock-out onto a day with no
-         clock-in and left a permanent row scoring no hours. The button now
-         carries only the action that is actually available, and a finished day
-         reports the shift instead of offering a punch that would overwrite it. -->
-    <div class="quick-clock-actions">
-      <p class="qc-done" id="qcDoneText" hidden></p>
-      <button type="button" class="btn qc-btn" id="qcClockBtn" data-clock-action="in">
-        <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.3" stroke-linecap="round" stroke-linejoin="round" id="qcClockIcon"><path d="M15 3h4a2 2 0 0 1 2 2v14a2 2 0 0 1-2 2h-4M10 17l5-5-5-5M15 12H3"/></svg>
-        <span id="qcClockLabel">Clock In Now</span>
-      </button>
-      <button type="button" class="btn secondary qc-btn" id="qcEditBtn" hidden>
-        <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.3" stroke-linecap="round"><path d="M4 20h4L18 10l-4-4L4 16v4z"/></svg>
-        Edit Today
-      </button>
-    </div>
-    <!-- role/aria-live so the punch is spoken, not just drawn. showQcNote()
-         also toasts whenever this node is off screen (another tab), which is
-         where the announcement actually comes from on those surfaces. -->
-    <p class="qc-note" id="qcStatusNote" role="status" aria-live="polite"></p>
-    <!-- Notifications are off on this device: said here, quietly, instead of
-         in a dialog on every open. The dialog comes once, after the first
-         clock-in on the device (askPushOnce); this line stays until they are
-         on, or for 30 days after its × (renderPushLine in app.js). -->
-    <div class="qc-push" id="pushLine" hidden>
-      <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M18 9a6 6 0 0 0-9.3-5M6 9c0 5-2 6.5-2 6.5h11"/><path d="M13.7 20a2 2 0 0 1-3.4 0M3 3l18 18"/></svg>
-      <span class="qc-push-text" id="pushLineText"></span>
-      <button type="button" class="qc-push-btn" id="pushLineBtn">Turn On</button>
-      <button type="button" class="qc-push-hide" id="pushLineHideBtn" aria-label="Hide this for 30 days" title="Hide for 30 days">
-        <svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" aria-hidden="true"><path d="M6 6l12 12M18 6L6 18"/></svg>
-      </button>
     </div>
   </section>
   </div><!-- /#tab-overview -->
@@ -9853,7 +9993,7 @@
      `node tools/stamp-release.mjs` moves it here and in sw.js together, a test
      fails until that has been run, and the published copy gets a label of its
      own from the build. -->
-<script type="module" src="app.js?v=v85"></script>
+<script type="module" src="app.js?v=v86"></script>
 <!-- The rest of what app.js imports, asked for with it instead of after it.
      First visit, 4G at 4x CPU throttle (2026-12-29): the last script lands at
      about 1240ms rather than 1450ms and first paint does not move. The same
@@ -9870,6 +10010,7 @@
 <link rel="modulepreload" href="src/recap.js">
 <link rel="modulepreload" href="src/recap-view.js">
 <link rel="modulepreload" href="src/sidebar.js">
+<link rel="modulepreload" href="src/sky.js">
 <link rel="modulepreload" href="src/upcoming.js">
 </body>
 </html>

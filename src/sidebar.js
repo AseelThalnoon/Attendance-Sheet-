@@ -20,27 +20,46 @@ export function partOfDay(hour){
   return hour < 16 ? "day" : "sunset";
 }
 
-// Asked every second by the live clock; written only when it changes.
-export function keepHour(date){
+// Asked every second by the live clock; written only when it changes. Once the
+// day's work is done the light turns to sunset, whatever hour that came at: the
+// sky over the Overview (src/sky.js) reads the same mark.
+export function keepHour(date, done){
   var part = partOfDay(date.getHours());
+  if(done && part !== "night") part = "sunset";
   if(root.getAttribute("data-hour") !== part) root.setAttribute("data-hour", part);
 }
 
 export function isFolded(){ return root.getAttribute("data-rail") === "folded"; }
 
 // The round button on the rail's edge. Its name says what pressing it does.
+//
+// What is on the glass blurs away, the glass stretches, and it all sharpens
+// back in its new shape (data-hush in index.html), so nothing is ever seen
+// being squeezed: about half a second in all. The choice itself is made and
+// kept at the press, whatever the drawing is doing.
 export function foldControl(btn, onChange){
   if(!btn) return;
-  function name(){ btn.setAttribute("aria-label", isFolded() ? "Expand Menu" : "Collapse Menu"); }
-  name();
-  btn.addEventListener("click", function(){
-    var fold = !isFolded();
+  var fold = isFolded(), timer = 0;
+  document.querySelectorAll(".rail-viewer, .rail-item, .rail-night, .rail-user").forEach(function(el, i){ el.style.setProperty("--i", i); });
+  function name(){ btn.setAttribute("aria-label", fold ? "Expand Menu" : "Collapse Menu"); }
+  function draw(){
     if(fold) root.setAttribute("data-rail", "folded");
     else root.removeAttribute("data-rail");
+    if(onChange) onChange();
+  }
+  name();
+  btn.addEventListener("click", function(){
+    fold = !fold;
     // A device that will not store it still folds for this visit.
     safeSet(FOLD_KEY, fold ? "folded" : "open");
     name();
-    if(onChange) onChange();
+    clearTimeout(timer);
+    if(window.matchMedia && matchMedia("(prefers-reduced-motion: reduce)").matches){ draw(); return; }
+    root.setAttribute("data-hush", "");
+    timer = setTimeout(function(){
+      draw();
+      timer = setTimeout(function(){ root.removeAttribute("data-hush"); }, 110);
+    }, 100);
   });
 }
 

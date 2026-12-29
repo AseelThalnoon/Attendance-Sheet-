@@ -118,7 +118,7 @@ let outDir = null;
     const walk = dir => fs.readdirSync(dir, { withFileTypes: true }).flatMap(e =>
       e.isDirectory() ? walk(path.join(dir, e.name)) : [path.relative(outDir, path.join(dir, e.name))]);
     const published = walk(outDir).sort();
-    const stray = published.filter(f => !/^(index\.html|app\.js|sw\.js|theme-boot\.js|manifest\.json|[\w-]+\.png|src\/[\w-]+\.js|vendor\/[\w.-]+\.js|fonts\/[\w-]+\.woff2|splash\/[\w-]+\.png)$/.test(f));
+    const stray = published.filter(f => !/^(index\.html|app\.js|sw\.js|theme-boot\.js|manifest\.json|[\w-]+\.png|src\/[\w-]+\.js|vendor\/[\w.-]+\.js|fonts\/[\w-]+\.woff2|scene\/[\w-]+\.webp|splash\/[\w-]+\.png)$/.test(f));
     ok(stray.length === 0, "only the files the app loads are published", stray.join(", "));
     ok(!published.some(f => /^(tests|supabase|tools)\/|\.md$|\.txt$/.test(f)),
       "the tests, migrations, notes and audit report are not");

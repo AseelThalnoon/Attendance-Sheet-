@@ -553,8 +553,9 @@ import "./src/i18n-ar-3.js";
 import "./src/i18n-ar-4.js";
 import "./src/i18n-ar-5.js";
 import { monthPage, yearPage } from "./src/recap-view.js";
-import { stepIn, positions, slideFrom, leave, flash, enter, pill, crossfade } from "./src/motion.js";
+import { stepIn, positions, slideFrom, leave, flash, enter, pill, crossfade, arrive } from "./src/motion.js";
 import { keepHour, foldControl, drawRing } from "./src/sidebar.js";
+import { mountSky, isTight, paintSky, openSky, warmSky, train, words as skyWords } from "./src/sky.js";
 
 (function(){
   "use strict";
@@ -1092,6 +1093,7 @@ import { keepHour, foldControl, drawRing } from "./src/sidebar.js";
       updateViewingBanner();
       renderLoadFailure();
       renderAll();
+      playOpening();
       fillSettingsForm();
       return true;
     }catch(err){
@@ -2700,7 +2702,7 @@ import { keepHour, foldControl, drawRing } from "./src/sidebar.js";
   //   * the dialog comes once per person per device, straight after their first
   //     clock-in there, when the punch has just shown what the app is for and a
   //     reminder to clock out is the obvious next thing to want (askPushOnce);
-  //   * after that, a quiet line in the Overview's clock panel says
+  //   * after that, a quiet line under the Overview's sky says
   //     notifications are off here and carries the button (renderPushLine).
   //     Its × hides it for PUSH_LINE_SNOOZE_DAYS.
   //
@@ -2812,7 +2814,7 @@ import { keepHour, foldControl, drawRing } from "./src/sidebar.js";
     showPushPromptModal(kind);
   }
 
-  // The quiet line in the Overview's clock panel. kind is pushStateHere()'s
+  // The quiet line under the Overview's sky. kind is pushStateHere()'s
   // question, or null to hide it.
   function renderPushLine(kind){
     var line = document.getElementById("pushLine");
@@ -2890,7 +2892,7 @@ import { keepHour, foldControl, drawRing } from "./src/sidebar.js";
   // kind: "ask" (a Turn On button that requests permission), "install" (the
   // app has to be on the Home Screen first) or "blocked" (permission was
   // refused, and only the device's own settings can undo that). Each says
-  // where to find it again: the line in the clock panel (see renderPushLine).
+  // where to find it again: the line under the sky (see renderPushLine).
   function showPushPromptModal(kind){
     var instructional = kind !== "ask";
     if(pushReminderOpen) return;
@@ -2930,7 +2932,7 @@ import { keepHour, foldControl, drawRing } from "./src/sidebar.js";
         ? enableInstructionsFor()
         : "Get notified here when it matters — a forgotten clock-out, or a message from an admin.";
     overlay.querySelector(".push-prompt-every").textContent =
-      "This won't pop up again. The Overview's clock panel will show a line about it until " +
+      "This won't pop up again. The Overview will show a line about it until " +
       (kind === "blocked" ? "notifications are allowed here." : "they're on for this device.");
     pushReminderOpen = true;
     lastPushReminderKind = kind;
@@ -4611,6 +4613,8 @@ import { keepHour, foldControl, drawRing } from "./src/sidebar.js";
       panel.classList.toggle("is-first-run", firstRun);
       card.hidden = !firstRun;
     });
+    // The card has the clock button on day one, so the sky leaves its own out.
+    document.body.classList.toggle("first-run", firstRun);
     // The shared chrome is set on tab activation, which has already happened by
     // the time the first entry lands. Without this the sub-tabs and selects
     // stay hidden on the tab you are standing on until you navigate away.
@@ -4808,13 +4812,8 @@ import { keepHour, foldControl, drawRing } from "./src/sidebar.js";
     // words shrink so they never wrap inside the small circle.
     sealValue.classList.toggle("long", sealText.length > 6);
 
-    // Same two facts on the phone, where the rail this seal lives in is gone.
-    var todayLine = document.getElementById("todayLine");
-    if(todayLine){
-      todayLine.hidden = false;
-      todayLine.className = "today-line" + seal.className.replace(/^seal/, "");
-      document.getElementById("todayLineValue").textContent = sealText;
-    }
+    // The sky says the same day in its own words, on every width.
+    todayStatus = sealText;
     // An open shift replaces "Clocked in" with the shift itself.
     liveShiftKey = null;
     paintLiveShift();
@@ -4854,15 +4853,12 @@ import { keepHour, foldControl, drawRing } from "./src/sidebar.js";
     if(sealValue){ sealValue.textContent = "—"; sealValue.classList.remove("long"); }
     var seal = document.getElementById("todaySeal");
     if(seal) seal.className = "seal";
-    var lineValue = document.getElementById("todayLineValue");
-    if(lineValue) lineValue.textContent = "—";
-    var line = document.getElementById("todayLine");
-    if(line) line.className = "today-line";
+    paintDay();
   }
 
   // ---------- The open shift, live ----------
-  // While a shift is open, the three surfaces that report today (the rail's
-  // status card, the phone's Today line and the sticky bar) say when you can
+  // While a shift is open, the surfaces that report today (the rail's status
+  // card, the sky over the Overview and the sticky bar) say when you can
   // leave: your clock-in plus the day's target, the moment your hours are
   // made. Not the schedule's End: lateness is judged on the hours, so someone
   // who started at 09:00 on an 8-hour day leaves at 17:00 whatever the
@@ -4889,9 +4885,92 @@ import { keepHour, foldControl, drawRing } from "./src/sidebar.js";
       // make, so no time to leave by.
       leave: target ? formatTime12(pad2(Math.floor(leaveMin/60)) + ":" + pad2(leaveMin % 60)) : "",
       done: !!target && worked >= target,
-      share: target ? worked / target : 0
+      share: target ? worked / target : 0,
+      toGo: target && worked < target ? minutesToHoursStr(target - worked) : ""
     };
   }
+
+  // "Tuesday, December 29": today as a person says it.
+  function dayLine(iso){
+    return dateFromStr(iso).toLocaleDateString(appLocale(), {weekday:"long", month:"long", day:"numeric"});
+  }
+
+  // ---------- The sky ----------
+  // The Overview's own words for today: the clock, how long is left, and where
+  // the sun is (src/sky.js, which chooses the words and draws the rest).
+  // Asked once a second; each line is written only when it changes.
+  var todayStatus = "", skyHeldUntil = 0;
+  var phoneWidth = window.matchMedia ? window.matchMedia("(max-width:760px)") : {matches:false};
+  function skyDay(){
+    var e = entries.find(function(x){ return x.date === todayStr(); });
+    var s = liveShift(), done = !s && !!e && !!e.clockIn && !!e.clockOut, c = null;
+    if(done){ try{ c = computeEntry(e); }catch(err){ /* a malformed row still has its two times */ } }
+    return {
+      own: isOwnData, phone: phoneWidth.matches, tight: isTight(), loaded: !dataLoadFailed() && (!!dataLoadedAt || deviceCopyShowing),
+      state: s ? "open" : done ? "done" : "none",
+      now: formatTime12(nowTimeStr()),
+      since: s ? s.since : done ? formatTime12(e.clockIn) : "",
+      out: done ? formatTime12(e.clockOut) : "",
+      leave: s ? s.leave : "", toGo: s ? s.toGo : "", hoursDone: !!s && s.done, share: s ? s.share : 0,
+      worked: c && c.workedMin !== null ? minutesToHoursStr(c.workedMin) : todayStatus,
+      status: t(todayStatus === "Not logged" && isOwnData ? "Not clocked in yet" : todayStatus)
+    };
+  }
+  function setText(id, text){
+    var el = document.getElementById(id);
+    if(el && el.textContent !== text) el.textContent = text;
+  }
+  function paintDay(){
+    var day = skyDay(), w = skyWords(day);
+    setText("skyLabel", w.label);
+    setText("liveClock", w.value);
+    setText("skySub", w.sub);
+    setText("skyStart", w.start);
+    setText("skyEnd", w.end);
+    greet();
+    // A punch is being shown over the sky: it changes when that has cleared,
+    // where it can be seen.
+    if(performance.now() < skyHeldUntil) return;
+    keepHour(new Date(), day.state === "done");
+    paintSky(day);
+  }
+  function holdSky(on){
+    skyHeldUntil = on ? performance.now() + 3000 : 0;
+    if(!on) paintDay();
+  }
+  // Once, the first time there is a day to show: the towers rise, the sun
+  // finds its place and the cards come up under it. Every button works
+  // throughout, and with motion reduced the page is simply there.
+  var skyOpened = false;
+  function playOpening(){
+    if(skyOpened) return;
+    skyOpened = true;
+    paintDay();
+    openSky();
+    arrive(document.getElementById("tab-overview"), 140);
+    var idle = window.requestIdleCallback || function(fn){ setTimeout(fn, 3000); };
+    setTimeout(function(){ idle(warmSky); }, 4000);
+  }
+  // "Good morning, Sara". The name is written by the person, so it is kept out
+  // of the words that are translated around it. Over somebody else's record
+  // the sky tells their day, so it is headed with their name and greets nobody.
+  function greet(){
+    var h = new Date().getHours(), el = document.getElementById("headGreeting");
+    if(!el || !currentProfile) return;
+    var theirs = !isOwnData && viewedProfile;
+    var hello = theirs ? "" : t(h < 12 ? "Good morning" : h < 17 ? "Good afternoon" : "Good evening");
+    var name = theirs ? (viewedProfile.full_name || viewedProfile.email || "") : currentProfile.notLoaded ? "" : firstNameOf(currentProfile);
+    var key = hello + "|" + name;
+    if(el.getAttribute("data-says") === key) return;
+    el.setAttribute("data-says", key);
+    el.textContent = "";
+    var a = document.createElement("span"), b = document.createElement("span");
+    a.className = "hello"; a.textContent = hello + (name ? (isArabic() ? "، " : ", ") : "");
+    b.className = "hello-name"; b.dir = "auto"; b.textContent = name;
+    if(hello) el.appendChild(a);
+    if(name) el.appendChild(b);
+  }
+  if(phoneWidth.addEventListener) phoneWidth.addEventListener("change", function(){ paintDay(); });
   // Called on every render and once a second by the live clock; repaints only
   // when the clock-in, the time to leave or whether it has passed changes.
   function paintLiveShift(){
@@ -4900,6 +4979,7 @@ import { keepHour, foldControl, drawRing } from "./src/sidebar.js";
     // Full on a finished day, whatever its hours came to; nothing for somebody
     // else's record, whose clock is not this button's.
     drawRing(document.getElementById("bnRing"), !isOwnData ? 0 : s ? s.share : clockSurfaceState() === "done" ? 1 : 0);
+    paintDay();
     var key = s ? s.since + "|" + s.leave + "|" + s.done : "";
     if(key === liveShiftKey) return;
     var wasLive = !!liveShiftKey;
@@ -4907,14 +4987,10 @@ import { keepHour, foldControl, drawRing } from "./src/sidebar.js";
 
     var sealLabel = document.getElementById("sealLabel");
     var sealSub = document.getElementById("sealSub");
-    var lineLabel = document.getElementById("todayLineLabel");
-    var lineSub = document.getElementById("todayLineSub");
     var sticky = document.getElementById("stickyClockShift");
     if(!s){
       if(sealLabel) sealLabel.textContent = "Today";
       if(sealSub) sealSub.hidden = true;
-      if(lineLabel) lineLabel.textContent = "Today";
-      if(lineSub) lineSub.hidden = true;
       if(sticky) sticky.textContent = "";
       // The shift stopped being live without a render (midnight passed with
       // the app open): the figure it left behind is yesterday's.
@@ -4937,13 +5013,6 @@ import { keepHour, foldControl, drawRing } from "./src/sidebar.js";
       sealValue.classList.remove("long");
     }
     if(sealSub){ sealSub.textContent = sub; sealSub.hidden = !sub; }
-
-    var line = document.getElementById("todayLine");
-    if(line) line.classList.toggle("status-over", s.done);
-    if(lineLabel) lineLabel.textContent = label;
-    if(lineSub){ lineSub.textContent = sub; lineSub.hidden = !sub; }
-    var lineValue = document.getElementById("todayLineValue");
-    if(lineValue) lineValue.textContent = value;
 
     if(sticky) sticky.textContent = "In since " + s.since +
       (s.leave ? " · " + (s.done ? "Hours done at " : "Leave at ") + s.leave : "");
@@ -6188,7 +6257,7 @@ import { keepHour, foldControl, drawRing } from "./src/sidebar.js";
   });
 
   // ---------- Entry dialog ----------
-  // The add/edit form used to sit open on the Overview under the clock panel.
+  // The add/edit form used to sit open on the Overview.
   // It is a dialog now, opened from the + in the Log toolbar, from an Edit
   // action in the log, and from an empty day in the calendar.
   var entryModalReturn = null;
@@ -6833,14 +6902,11 @@ import { keepHour, foldControl, drawRing } from "./src/sidebar.js";
     var h = d.getHours();
     var period = h >= 12 ? t("PM") : t("AM");
     var h12 = h % 12; if(h12 === 0) h12 = 12;
-    var timeStr = h12 + ":" + pad2(d.getMinutes()) + ":" + pad2(d.getSeconds()) + " " + period;
-    document.getElementById("liveClock").textContent = timeStr;
-    keepHour(d);
     // Written when it changes, not every second.
     var dateEl = document.getElementById("liveDate"), today = todayStr();
     if(dateEl.getAttribute("data-day") !== today){
       dateEl.setAttribute("data-day", today);
-      dateEl.textContent = fmtDateLong(today);
+      dateEl.textContent = dayLine(today);
     }
     var stickyTime = document.getElementById("stickyClockTime");
     if(stickyTime) stickyTime.textContent = h12 + ":" + pad2(d.getMinutes()) + " " + period;
@@ -6857,8 +6923,8 @@ import { keepHour, foldControl, drawRing } from "./src/sidebar.js";
     el.className = "qc-note" + (success ? " success" : "");
     void el.offsetWidth; // force reflow so back-to-back punches re-trigger the fade
     el.classList.add("pulse");
-    // This note lives inside #tab-overview, and .tab-panel{display:none} hides
-    // it on every other tab — while the bottom-nav button and the sticky bar
+    // This note lives in the sky, which is only drawn over the Overview, so it
+    // is not there on any other tab — while the bottom-nav button and the sticky bar
     // can punch from ALL of them. A punch made from the Log tab wrote the
     // recorded minute into a hidden node and showed nothing at all: no time,
     // no toast, only "Not logged" flipping to "Clocked in" up on the seal. The
@@ -6882,16 +6948,6 @@ import { keepHour, foldControl, drawRing } from "./src/sidebar.js";
     seal.classList.remove("punched");
     void seal.offsetWidth;
     seal.classList.add("punched");
-  }
-
-  // Same one-shot retrigger technique as pulseSeal(), for the quick-clock
-  // panel's own glow bloom (see .quick-clock.punched in the stylesheet).
-  function pulseQuickClock(){
-    var panel = document.querySelector(".quick-clock");
-    if(!panel) return;
-    panel.classList.remove("punched");
-    void panel.offsetWidth;
-    panel.classList.add("punched");
   }
 
   // ---------- The punch, shown ----------
@@ -6923,7 +6979,7 @@ import { keepHour, foldControl, drawRing } from "./src/sidebar.js";
     if(!punchControlShown(el)) return {el: el || null, holder: null, dx: 0, dy: 0, at: null};
     var r = el.getBoundingClientRect();
     var cx = r.left + r.width / 2, cy = r.top + r.height / 2;
-    var holder = el.closest(".quick-clock, .sticky-clock");
+    var holder = el.closest(".head-sky, .sticky-clock");
     var hb = holder ? holder.getBoundingClientRect() : null;
     return {el: el, holder: holder, dx: hb ? cx - hb.left : 0, dy: hb ? cy - hb.top : 0, at: [cx, cy]};
   }
@@ -6959,8 +7015,8 @@ import { keepHour, foldControl, drawRing } from "./src/sidebar.js";
       punchFloodTimers = [];
       var old = document.querySelectorAll(".punch-flood");
       for(var i = 0; i < old.length; i++) old[i].remove();
-      if(document.hidden){ runPunchFloodAfter(); return; }
-      if(window.matchMedia && window.matchMedia("(prefers-reduced-motion: reduce)").matches){ runPunchFloodAfter(); return; }
+      if(document.hidden){ holdSky(false); runPunchFloodAfter(); return; }
+      if(window.matchMedia && window.matchMedia("(prefers-reduced-motion: reduce)").matches){ holdSky(false); runPunchFloodAfter(); return; }
 
       var o = p.origin || punchOrigin(null);
       if(!o.at){
@@ -7027,8 +7083,18 @@ import { keepHour, foldControl, drawRing } from "./src/sidebar.js";
       // One more fact under the time: what the day came to, or the day it is.
       var sub = p.queued ? "Saved on this device"
               : (typeof p.workedMin === "number" ? minutesToHoursStr(p.workedMin) + " worked"
-              : fmtDateLong(p.date));
+              : dayLine(p.date));
       text.appendChild(part("span", "punch-flood-sub qc-date", sub));
+
+      // In the sky, the three lines stand exactly on the three they replace.
+      var lines = host && host.classList.contains("head-sky") ? host.querySelector(".quick-clock-time") : null;
+      if(lines){
+        var hb = host.getBoundingClientRect(), lb = lines.getBoundingClientRect();
+        text.style.position = "absolute";
+        text.style.top = (lb.top - hb.top) + "px";
+        if(document.documentElement.dir === "rtl") text.style.right = (hb.right - lb.right) + "px";
+        else text.style.left = (lb.left - hb.left) + "px";
+      }
 
       var mark = part("span", "punch-flood-mark");
       mark.innerHTML = '<svg viewBox="0 0 24 24" aria-hidden="true"><path pathLength="1" d="' + CLOCK_DONE_PATH + '"/></svg>';
@@ -7043,6 +7109,10 @@ import { keepHour, foldControl, drawRing } from "./src/sidebar.js";
         punchFloodTimers.forEach(clearTimeout);
         punchFloodTimers = [];
         flood.remove();
+        // Now the sky can answer: the sun goes on or goes down, and the metro
+        // comes in with you or leaves with you.
+        holdSky(false);
+        train(!isOut);
         // The control it drained back into takes the landing, if it is there.
         if(punchControlShown(o.el)){
           o.el.classList.remove("punch-landed");
@@ -7071,7 +7141,7 @@ import { keepHour, foldControl, drawRing } from "./src/sidebar.js";
       // animation event to leave.
       punchFloodTimers.push(setTimeout(finish, PUNCH_FLOOD_MS + 200));
       (host || document.body).appendChild(flood);
-    }catch(err){ runPunchFloodAfter(); /* the flourish must never fail the punch */ }
+    }catch(err){ holdSky(false); runPunchFloodAfter(); /* the flourish must never fail the punch */ }
   }
 
   // ---------- The punch, heard and felt ----------
@@ -7512,9 +7582,9 @@ import { keepHour, foldControl, drawRing } from "./src/sidebar.js";
         document.getElementById(kind === "in" ? "fIn" : "fOut").value = timeNow;
       }
 
+      holdSky(true);
       applyLocalUpsert(saved, targetUserId);
       pulseSeal();
-      pulseQuickClock();
 
       var msg = "Clocked " + kind + " at " + formatTime12(timeNow) + " · " + fmtDate(targetDate);
       if(kind === "out"){
@@ -7537,11 +7607,11 @@ import { keepHour, foldControl, drawRing } from "./src/sidebar.js";
         // record's point of view it IS one — the time is captured and it is
         // the upload that is outstanding. The banner carries that distinction;
         // making the punch look like it failed would only get it repeated.
+        holdSky(true);
         entries = applyOutbox(entries, currentUser.id);
         dataEpoch++;
         renderAll();
         pulseSeal();
-        pulseQuickClock();
         var queuedMsg = "Clocked " + kind + " at " + formatTime12(timeNow) + " · " +
                    fmtDate(targetDate) + " · saved on this device, uploads when you're back online";
         showQcNote(queuedMsg, true, kind === "out");
@@ -7735,8 +7805,9 @@ import { keepHour, foldControl, drawRing } from "./src/sidebar.js";
   // scrolled out of view.
   var stickyClockEl = document.getElementById("stickyClock");
   var mainQuickClockEl = document.querySelector(".quick-clock");
+  mountSky(document.getElementById("headSky"));
   var mainClockCurrentlyVisible = true;
-  // Driven purely by whether the real quick-clock panel (on Overview) is on
+  // Driven purely by whether the clock in the Overview's sky is on
   // screen — the same IntersectionObserver-based mechanism that already
   // covers switching to Log, Trends, or any other tab. Settings used to be
   // an inline card rather than a tab and needed an explicit exception here;
@@ -7748,7 +7819,7 @@ import { keepHour, foldControl, drawRing } from "./src/sidebar.js";
     // other than the overview on desktop"). It used to ride along on every
     // tab but Settings and Admin -- a second full-width dark mass beside the
     // rail on Log, Trends, Recap, Shortfall and Team, for an action none of
-    // them is about. Now it appears only when the Overview's own clock panel
+    // them is about. Now it appears only when the Overview's own clock
     // has scrolled out of view on a short screen, which is what it was first
     // made for. Phones never show it: their bottom bar carries the clock.
     var panel = document.querySelector(".tab-panel.active");
@@ -8086,6 +8157,7 @@ import { keepHour, foldControl, drawRing } from "./src/sidebar.js";
     // A tab you come back to opens at the top of its list, not wherever you
     // had scrolled it to on the last visit.
     if(panel) panel.scrollTop = 0;
+    if(!quiet) arrive(panel);
   }
 
   document.querySelectorAll(".tab-btn").forEach(function(btn){
@@ -8819,6 +8891,11 @@ import { keepHour, foldControl, drawRing } from "./src/sidebar.js";
   function showApp(){
     document.getElementById("authScreen").style.display = "none";
     document.getElementById("appShell").style.display = "block";
+    // The clock is at the top of the page now being shown. The observer that
+    // says so has been watching a hidden page, and answers a frame late: the
+    // clock bar for when it is out of sight flashed up as the app opened.
+    mainClockCurrentlyVisible = true;
+    updateStickyClockVisibility();
     setSignedInChrome(true);
   }
   // The two things outside both screens that depend on which one is showing.
@@ -10093,10 +10170,11 @@ import { keepHour, foldControl, drawRing } from "./src/sidebar.js";
   // No banner any more for an admin viewing someone else's record: the
   // viewer switcher in the rail and the portrait ("Employee · viewing") say
   // whose record is on screen. What this still does is put the page into
-  // that mode -- the clock dims and stands down.
+  // that mode -- the clock's button dims and stands down, and the sky says
+  // that person's day.
   function updateViewingBanner(){
-    var qc = document.querySelector(".quick-clock");
-    if(qc) qc.style.opacity = isOwnData ? "1" : ".5";
+    document.body.classList.toggle("is-viewing", !isOwnData);
+    paintDay();
     if(!isOwnData) document.getElementById("stickyClock").classList.remove("show");
     // Every clock control's enabled state, label and icon come from one place
     // now, and viewing someone else is one of the states it knows about.
@@ -10972,10 +11050,7 @@ import { keepHour, foldControl, drawRing } from "./src/sidebar.js";
 
   function renderIdentityChrome(){
     if(!currentProfile) return;
-    var greeting = document.getElementById("headGreeting");
-    // Through t(): the greeting carries a name, and a name is never matched
-    // against the dictionary, so the sentence around it is translated here.
-    if(greeting) greeting.textContent = currentProfile.notLoaded ? t("Hello") : t("Hello {name}", {name: firstNameOf(currentProfile)});
+    greet();
 
     // The rail's avatar and the phone header's are the same picture.
     ["railUserAvatar", "headAvatar"].forEach(function(avatarId){
@@ -14443,8 +14518,8 @@ import { keepHour, foldControl, drawRing } from "./src/sidebar.js";
         currentProfile = res2.data;
       }catch(err2){
         // The copy kept on this device knows who this is; failing that, the
-        // greeting says "Hello" rather than greeting the email address
-        // ("Hello frame") as though it were a name (see renderIdentityChrome).
+        // greeting is "Good morning" alone rather than greeting the email
+        // address as though it were a name (see greet).
         currentProfile = copiedProfile ||
           {id:user.id, email:user.email, full_name:null, role:"user", notLoaded:true};
       }
@@ -14502,6 +14577,7 @@ import { keepHour, foldControl, drawRing } from "./src/sidebar.js";
     }
     updateLiveClock();
     syncTimers();
+    playOpening();
     await loadDataForViewedUser();
     // If this load is the one an update's reload led to, back to the tab they
     // were on rather than Overview.
@@ -14516,7 +14592,7 @@ import { keepHour, foldControl, drawRing } from "./src/sidebar.js";
     // everyone, so this runs regardless of admin status.
     await loadAppSettings();
     setTimeout(updateTabsScrollHint, 0);
-    // Fire-and-forget: the clock panel's line about notifications on this
+    // Fire-and-forget: the Overview's line about notifications on this
     // device. No dialog at sign-in any more -- see askPushOnce.
     syncPushHere();
     // Just typed a password: the moment to offer Face ID instead (once).

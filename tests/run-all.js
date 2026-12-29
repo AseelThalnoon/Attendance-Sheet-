@@ -62,6 +62,7 @@ const SUITES = [
   "regression/motion.js",
   "regression/arabic.js",
   "regression/sidebar.js",
+  "regression/sky.js",
   "regression/labels.js",
   "regression/pull-refresh.js",
   "regression/stale-resume.js",

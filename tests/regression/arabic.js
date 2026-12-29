@@ -145,7 +145,8 @@ const hm = m => pad(Math.floor(m / 60)) + ":" + pad(m % 60);
           }
           const vw = document.documentElement.clientWidth;
           const off = [...document.querySelectorAll(".shell *, .rail *")].filter(el => {
-            if(!el.getClientRects().length) return false;
+            // The scenery is larger than its frame, which clips it.
+            if(!el.getClientRects().length || el.closest(".sky")) return false;
             const r = el.getBoundingClientRect();
             return r.width > 0 && (r.right > vw + 1 || r.left < -1) && getComputedStyle(el).position !== "fixed";
           }).slice(0, 3).map(el => el.tagName + "." + String(el.className).split(" ")[0]);
