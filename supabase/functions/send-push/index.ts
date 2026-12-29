@@ -132,6 +132,45 @@ function pushOptions(action: string | null | undefined, nowMs: number): { TTL?: 
   return { TTL: Math.max(REMINDER_MIN_TTL_S, untilMidnight), urgency: "high" };
 }
 
+// Where a tapped notification opens on an iPhone, which needs the whole
+// address: this function has no page of its own for a short one to start from.
+const APP_URL = "https://aseelthalnoon.github.io/Attendance-Sheet-/index.html";
+// What the encryption leaves of the 4096 bytes a push service has to accept,
+// rounded down.
+const MAX_PAYLOAD_BYTES = 3900;
+
+function isApplePush(endpoint: string): boolean {
+  try { return new URL(endpoint).hostname.toLowerCase().endsWith(".push.apple.com"); } catch { return false; }
+}
+
+// What the device is handed. sw.js reads title, body, action and data and
+// draws the notification -- which on an iPhone means iOS first has to wake the
+// app's service worker. On 2026-12-29 Apple accepted a "Still clocked in" for
+// a phone that then showed nothing, and a worker that shows nothing, for any
+// reason, also costs the phone its subscription.
+//
+// So a message for Apple is written as a declarative one as well (web_push:
+// 8030, https://webkit.org/blog/16535/meet-declarative-web-push/): from iOS
+// 18.4 the phone shows it by itself, with no worker to wake and no penalty.
+// The first form stays in it for an older iPhone or Mac, unless the two
+// together are too long to send -- a long announcement in Arabic -- where only
+// the new one goes. No other push service is sent anything new.
+function payloadFor(notification: Record<string, any>, endpoint: string): string {
+  const forWorker = {
+    title: notification.title,
+    body: notification.body,
+    action: notification.action || null,
+    data: notification.action_payload || {},
+  };
+  if (!isApplePush(endpoint)) return JSON.stringify(forWorker);
+  const declarative = {
+    web_push: 8030,
+    notification: { title: notification.title, body: notification.body, dir: "auto", navigate: APP_URL },
+  };
+  const both = JSON.stringify({ ...declarative, ...forWorker });
+  return new TextEncoder().encode(both).length <= MAX_PAYLOAD_BYTES ? both : JSON.stringify(declarative);
+}
+
 Deno.serve(async (req) => {
   // Answered before anything else, and with nothing else: a preflight carries
   // no token, and it must never be mistaken for a tick and start a send.
@@ -260,13 +299,6 @@ async function sendOne(notification: Record<string, any>) {
     return { id: notification.id, ok: false, error: subsErr.message };
   }
 
-  const payload = JSON.stringify({
-    title: notification.title,
-    body: notification.body,
-    action: notification.action || null,
-    data: notification.action_payload || {},
-  });
-
   let sent = 0, failed = 0;
   // One record per attempt, so "1 failed" can name the person, the device and
   // the reason. Collected here and written in a single insert below rather
@@ -296,7 +328,7 @@ async function sendOne(notification: Record<string, any>) {
     try {
       await webpush.sendNotification(
         { endpoint: sub.endpoint, keys: { p256dh: sub.p256dh, auth: sub.auth } },
-        payload,
+        payloadFor(notification, sub.endpoint),
         pushOptions(notification.action, Date.now()),
       );
       sent++;
