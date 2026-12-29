@@ -36,10 +36,10 @@ const supabase = {
   from: () => ({ select: () => ({ eq: () => ({ maybeSingle: async () => ({ data: profileRole ? { role: profileRole } : null }) }) }) })
 };
 const SERVICE_ROLE_KEY = "the-service-role-key";
-const sandbox = { URL, JSON, Math, atob, supabase, SERVICE_ROLE_KEY };
+const sandbox = { URL, JSON, Math, atob, TextEncoder, supabase, SERVICE_ROLE_KEY };
 vm.createContext(sandbox);
-vm.runInContext(js + "\n;globalThis.__x = { tokenRole, callerMaySend, isPushService, UUID, CORS, pushOptions };", sandbox);
-const { tokenRole, callerMaySend, isPushService, UUID, CORS, pushOptions } = sandbox.__x;
+vm.runInContext(js + "\n;globalThis.__x = { tokenRole, callerMaySend, isPushService, UUID, CORS, pushOptions, payloadFor };", sandbox);
+const { tokenRole, callerMaySend, isPushService, UUID, CORS, pushOptions, payloadFor } = sandbox.__x;
 
 let pass = 0, fail = 0;
 const failures = [];
@@ -130,8 +130,33 @@ const req = token => ({ headers: { get: name => (name === "Authorization" && tok
   ok(Number.isInteger(pushOptions("clock_in", at("2026-12-28", "08:30") + 123).TTL), "whole seconds: the header takes nothing else");
   ok(opt(null, at("2026-12-28", "08:30")) === "{}" && opt(undefined, at("2026-12-28", "08:30")) === "{}",
     "an administrator's own message still waits for the phone to come back");
-  ok(/webpush\.sendNotification\(\s*\{[^}]*\{[^}]*\}\s*\},\s*payload,\s*pushOptions\(notification\.action, Date\.now\(\)\),?\s*\)/.test(ts),
+  ok(/webpush\.sendNotification\(\s*\{[^}]*\{[^}]*\}\s*\},\s*payloadFor\(notification, sub\.endpoint\),\s*pushOptions\(notification\.action, Date\.now\(\)\),?\s*\)/.test(ts),
     "and the send is given them");
+
+  // ---- What the device is handed (2026-12-29) ----------------------------------
+  // Apple accepted a "Still clocked in" for an iPhone that never showed it. The
+  // message now also carries the form an iPhone shows without the app's help.
+  const note = { title: "Still clocked in", body: "You clocked in at 7:35 AM and haven't clocked out yet.",
+    action: "clock_out", action_payload: { date: "2026-12-29", label: "Clock Out" } };
+  const IPHONE = "https://web.push.apple.com/QOabc", ANDROID = "https://fcm.googleapis.com/fcm/send/abc";
+  const before = JSON.stringify({ title: note.title, body: note.body, action: note.action, data: note.action_payload });
+  ok(payloadFor(note, ANDROID) === before, "Android and Chrome are sent exactly what they were", payloadFor(note, ANDROID));
+  ok(payloadFor(note, "https://updates.push.services.mozilla.com/wpush/v2/abc") === before, "so is Firefox");
+  const apple = JSON.parse(payloadFor(note, IPHONE));
+  ok(apple.web_push === 8030 && apple.notification.title === note.title && apple.notification.body === note.body,
+    "an iPhone gets a message it can show by itself", JSON.stringify(apple));
+  let opens = null;
+  try { opens = new URL(apple.notification.navigate); } catch { /* not a whole address */ }
+  ok(!!opens && opens.protocol === "https:" && opens.search === "",
+    "tapping it opens the app, and never clocks anyone out by itself", apple.notification.navigate);
+  ok(apple.title === note.title && apple.body === note.body && apple.action === "clock_out" && apple.data.date === "2026-12-29",
+    "and an older iPhone still finds what its service worker reads");
+  // The longest an administrator can write (120 and 1000 characters), in
+  // Arabic, which takes two bytes a letter.
+  const long = { title: "\u0645".repeat(120), body: "\u0645".repeat(1000), action: null, action_payload: null };
+  const sentLong = payloadFor(long, IPHONE);
+  ok(Buffer.byteLength(sentLong) <= 3900 && JSON.parse(sentLong).notification.body === long.body,
+    "the longest message in Arabic still fits, and is whole", Buffer.byteLength(sentLong) + " bytes");
 
   // ---- The small things --------------------------------------------------------
   ok(UUID.test("0b7c0c0e-6a55-4d2e-9a43-1f2e3d4c5b6a") && !UUID.test("1; drop table") && !UUID.test("abc"),
