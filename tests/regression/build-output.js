@@ -93,7 +93,11 @@ const tokens = page => page.evaluate(() => {
 
 const open = new Set();
 async function start(opts){
-  const h = await boot(Object.assign({ beforeLoad: async ({ page }) => { await page.clock.setFixedTime(NOW); } }, opts));
+  const h = await boot(Object.assign({ beforeLoad: async ({ page }) => {
+    await page.clock.setFixedTime(NOW);
+    // The metro and the sun are moved by script, which still() cannot stop.
+    await page.emulateMedia({ reducedMotion: "reduce" });
+  } }, opts));
   open.add(h);
   const close = h.close;
   h.close = async () => { open.delete(h); await close(); };
@@ -105,7 +109,8 @@ const still = async page => {
   await settle(page, 500);
   // The sky's picture is switched on when it has arrived, which a busy machine
   // can put off past any fixed wait.
-  await page.waitForFunction(() => document.querySelector(".sky-land.is-on"), null, { timeout: 15000 });
+  await page.waitForFunction(() => { const i = document.querySelector(".sky-land.is-on");
+    return i && i.src.includes("-" + document.documentElement.getAttribute("data-hour") + "."); }, null, { timeout: 15000 });
 };
 
 let outDir = null;

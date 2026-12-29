@@ -297,6 +297,20 @@ async function contrast(page, selectors){
     } finally { await h.close(); }
   }
 
+  // Signed in afresh once the day is done: midday's picture is asked for before
+  // the record is in, then sunset's, and either can come first.
+  for(const late of ["day", "sunset"]){
+    const h = await at("13:20", { viewport: PHONE, seed: seed(DONE), beforeLoad: ({ page }) => page.route("**/scene/kafd-*", async r => {
+      if(r.request().url().includes("-" + late + ".")) await new Promise(f => setTimeout(f, 1200));
+      await r.continue().catch(() => {});
+    }) });
+    try {
+      await settle(h.page, 4200);
+      const on = await h.page.evaluate(() => [...document.querySelectorAll(".sky-land.is-on")].map(i => i.src.split("/").pop()).join(" "));
+      ok(on === "kafd-tall-sunset.webp", `a day already done ends at sunset when the ${late} picture comes last`, on);
+    } finally { await h.close(); }
+  }
+
   // What the opening builds, and whether the metro ran, noted as it happens.
   const watch = ({ page }) => page.addInitScript(() => {
     window.__seen = { rises: 0, trains: [], pieces: 0 };
