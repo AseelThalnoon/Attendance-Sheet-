@@ -66,7 +66,7 @@ export function words(day){
 
 // ---------- The scene ----------
 var panel = null, sky = null, lands = null, rail = null, el = {};
-var made = {}, shown = null, box = null, opening = 0;
+var made = {}, shown = null, wanted = null, box = null, opening = 0;
 var tight = false, geo = null, sun = null, share = 0, want = 0, state = "none", frame = 0;
 
 function still(){ return !!(window.matchMedia && matchMedia("(prefers-reduced-motion: reduce)").matches); }
@@ -122,13 +122,14 @@ function picture(name, cls, into){
 // it is ready, so there is never a gap between two.
 function show(){
   if(!geo) return null;
-  var p = part(), img = picture("kafd-" + (geo.tall ? "tall" : "wide") + "-" + p, "sky-land", lands);
+  var p = part(), img = wanted = picture("kafd-" + (geo.tall ? "tall" : "wide") + "-" + p, "sky-land", lands);
   if(p !== "night"){
     var c = picture("cloud-" + p, "sky-cloud", el.clouds);
     c.setAttribute("data-part", p);
   }
+  // It may come while another tab is open, and is then there on the way back.
   if(img !== shown) img.__ready.then(function(){
-    if(img === shown || !geo || img !== made["kafd-" + (geo.tall ? "tall" : "wide") + "-" + part()]) return;
+    if(img === shown || img !== wanted) return;
     // The hour, or the shape of the window, changed while the towers rose.
     if(box){ opening = 0; endRise(); }
     if(shown) shown.classList.remove("is-on");

@@ -103,6 +103,9 @@ async function start(opts){
 const still = async page => {
   await page.addStyleTag({ content: "*,*::before,*::after{animation:none!important;transition:none!important}" });
   await settle(page, 500);
+  // The sky's picture is switched on when it has arrived, which a busy machine
+  // can put off past any fixed wait.
+  await page.waitForFunction(() => document.querySelector(".sky-land.is-on"), null, { timeout: 15000 });
 };
 
 let outDir = null;
