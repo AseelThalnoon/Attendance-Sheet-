@@ -58,6 +58,7 @@ const SUITES = [
   "regression/recap.js",
   "regression/coming-up.js",
   "regression/leave-carry.js",
+  "regression/company-days.js",
   "regression/new-year.js",
   "regression/motion.js",
   "regression/arabic.js",

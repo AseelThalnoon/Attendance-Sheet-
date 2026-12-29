@@ -2835,7 +2835,9 @@
   .cu-month{font-size:10.5px; color:var(--muted); white-space:nowrap;}
   .cu-day{font-size:15px; font-weight:700; color:var(--ink); font-variant-numeric:tabular-nums;}
   .cu-text{flex:1 1 auto; min-width:0; overflow:hidden; display:flex; flex-direction:column;}
-  .cu-title{line-height:1.6; font-size:13px; font-weight:600; color:var(--ink); overflow:hidden; text-overflow:ellipsis; white-space:nowrap;}
+  /* Its own width, so a name in the other language's direction still starts
+     where the line under it does. */
+  .cu-title{align-self:flex-start; max-width:100%; line-height:1.6; font-size:13px; font-weight:600; color:var(--ink); overflow:hidden; text-overflow:ellipsis; white-space:nowrap;}
   /* Every part carries its own dot, and the row is pulled back by a dot's
      width so .cu-text clips the first one on each line: a part that wraps
      never starts its line with a separator. */
@@ -4130,6 +4132,46 @@
   .carry-row em.is-over{color:var(--warn); font-weight:600;}
   .carry-row input{width:84px; flex:0 0 auto; text-align:center; font-variant-numeric:tabular-nums;}
   .setting-row:has(input:disabled) .setting-row-text{opacity:.6;}
+
+  /* ---------- Admin: Company-Wide Days ----------
+     The list is the page; the form is for whatever isn't on it. The rows
+     borrow Coming up's date leaf from the Overview (.cu-*), where the same
+     days turn up for everyone. */
+  #csec-admin-bulk{container-type:inline-size;}
+  .days-wrap{display:grid; gap:var(--space-4); max-width:600px;}
+  .days-ahead, .days-form, .days-past{min-width:0;}
+  .days-wrap .console-subhead{margin:0 0 var(--space-2);}
+  .day-list{list-style:none; padding:0; margin:0; max-width:none;}
+  .day-row{
+    display:grid; grid-template-columns:42px minmax(0, 1fr) auto auto; align-items:center; column-gap:12px;
+    padding-block:10px; padding-inline:12px 8px; min-height:62px; box-sizing:border-box;
+  }
+  .day-row > .away-empty{grid-column:1 / -1;}
+  .day-row + .day-row{border-top:1px solid var(--line-soft);}
+  .day-row .cu-title{font-size:14px;}
+  .day-row .btn{margin-inline-end:4px;}
+  .day-remove{grid-column:4;}
+  /* Not marked yet: an empty leaf, the way an empty day looks. */
+  .day-row.is-open .cu-date{background:none; border:1px dashed var(--line);}
+  .day-remove{
+    display:inline-flex; align-items:center; justify-content:center; flex:0 0 auto;
+    width:44px; height:44px; border:0; border-radius:50%; background:none; color:var(--muted-2); cursor:pointer;
+    transition:background-color var(--dur-fast) var(--ease-snap), color var(--dur-fast) var(--ease-snap);
+  }
+  .day-remove:hover{background:var(--ink-50); color:var(--negative);}
+  .days-form{padding:var(--space-4); border-radius:var(--radius-md); background:var(--ink-50);}
+  .days-form .btn{width:100%; margin-top:var(--space-4);}
+  .days-past summary{padding:10px 0; min-height:44px; box-sizing:border-box; font-size:13px; font-weight:600; color:var(--muted-2); cursor:pointer;}
+  .days-past summary:hover{color:var(--ink);}
+  /* Two buttons don't fit beside the words on a phone: Add goes under them. */
+  @container (max-width:420px){
+    .day-row [data-act="add"]{grid-column:2; grid-row:2; justify-self:start; margin-top:8px;}
+  }
+  @container (min-width:660px){
+    .days-wrap{grid-template-columns:minmax(0, 1fr) 280px; grid-template-rows:auto 1fr; gap:var(--space-4) var(--space-5); max-width:960px; align-items:start;}
+    .days-form{grid-column:2; grid-row:1 / span 2;}
+    .days-past{grid-column:1; grid-row:2;}
+  }
 
   input.switch{
     -webkit-appearance:none; appearance:none; flex:0 0 auto;
@@ -9526,34 +9568,46 @@
           <p>A holiday or day off for everyone at once. Days that already have hours are skipped unless you say otherwise.</p>
         </div>
         <div>
-      <!-- Which days the menu row is counting (renderCompanyDaysCount). Sick
-           Leave left Mark as: a whole team is not off sick on one date. -->
-      <p class="settings-hint" id="companyDaysList" style="margin:0 0 var(--space-3);" hidden></p>
-      <div class="form-grid" id="adminBulkGrid">
-        <div>
-          <label for="bulkApplyFromDate">From</label>
-          <input type="date" id="bulkApplyFromDate">
+      <!-- What is marked and what isn't yet (loadCompanyDays), then the form for
+           anything else: beside the list where there is room, under it on a
+           phone. Sick Leave is not on Mark as: a whole team is not off sick
+           on one date. -->
+      <div class="days-wrap">
+        <div class="days-ahead">
+          <p class="console-subhead" id="companyDaysHead">Coming up</p>
+          <ul class="setting-list day-list" id="companyDaysList" aria-labelledby="companyDaysHead"><li class="day-row"><span class="away-empty">Loading…</span></li></ul>
         </div>
-        <div>
-          <label for="bulkApplyToDate">To</label>
-          <input type="date" id="bulkApplyToDate">
+        <div class="days-form" id="companyDaysForm">
+          <p class="console-subhead" id="companyDaysFormHead">Mark other days</p>
+          <div class="form-grid" id="adminBulkGrid" role="group" aria-labelledby="companyDaysFormHead">
+            <div>
+              <label for="bulkApplyFromDate">From</label>
+              <input type="date" id="bulkApplyFromDate">
+            </div>
+            <div>
+              <label for="bulkApplyToDate">To</label>
+              <input type="date" id="bulkApplyToDate">
+            </div>
+            <div class="full">
+              <label for="bulkApplyType">Mark as</label>
+              <select id="bulkApplyType">
+                <option value="holiday">Public Holiday</option>
+                <option value="leave">Annual Leave</option>
+                <option value="training">Training</option>
+                <option value="other">Other (Excused)</option>
+              </select>
+            </div>
+            <div class="full">
+              <label for="bulkApplyNote">Name (optional)</label>
+              <input type="text" id="bulkApplyNote" maxlength="500" dir="auto" placeholder="e.g. National Day">
+            </div>
+          </div>
+          <button type="button" class="btn" id="bulkApplyBtn">Mark for Everyone</button>
         </div>
-        <div>
-          <label for="bulkApplyType">Mark as</label>
-          <select id="bulkApplyType">
-            <option value="holiday">Public Holiday</option>
-            <option value="leave">Annual Leave</option>
-            <option value="training">Training</option>
-            <option value="other">Other (Excused)</option>
-          </select>
-        </div>
-        <div class="full">
-          <label for="bulkApplyNote">Note (optional)</label>
-          <input type="text" id="bulkApplyNote" maxlength="500" dir="auto" placeholder="e.g. National Day">
-        </div>
-      </div>
-      <div class="form-actions console-commit">
-        <button type="button" class="btn" id="bulkApplyBtn">Mark for Everyone</button>
+        <details class="days-past" id="companyDaysPast" hidden>
+          <summary id="companyDaysPastHead"></summary>
+          <ul class="setting-list day-list" id="companyDaysPastList" aria-labelledby="companyDaysPastHead"></ul>
+        </details>
       </div>
 
         </div>
@@ -10015,12 +10069,13 @@
      `node tools/stamp-release.mjs` moves it here and in sw.js together, a test
      fails until that has been run, and the published copy gets a label of its
      own from the build. -->
-<script type="module" src="app.js?v=v88"></script>
+<script type="module" src="app.js?v=v89"></script>
 <!-- The rest of what app.js imports, asked for with it instead of after it.
      First visit, 4G at 4x CPU throttle (2026-12-29): the last script lands at
      about 1240ms rather than 1450ms and first paint does not move. The same
      hints in <head> landed as early but cost 200ms of first paint. An
      installed app opens from its saved copy and is unaffected. -->
+<link rel="modulepreload" href="src/company-days.js">
 <link rel="modulepreload" href="src/i18n.js">
 <link rel="modulepreload" href="src/i18n-ar-1.js">
 <link rel="modulepreload" href="src/i18n-ar-2.js">

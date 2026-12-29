@@ -487,9 +487,9 @@ function createBackend(seed){
     }
 
     if(method === "DELETE"){
-      const keep = rows.filter(r => !matches(r, params));
-      state[name] = keep;
-      return json(null, 204);
+      const gone = rows.filter(r => matches(r, params));
+      state[name] = rows.filter(r => !gone.includes(r));
+      return prefer.includes("return=representation") ? json(gone) : json(null, 204);
     }
 
     return json({ message: "unhandled method " + method }, 405);

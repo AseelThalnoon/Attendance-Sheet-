@@ -99,15 +99,16 @@ async function soon(read, want){
     const audit = [log(new Date(2026, 10, 30, 23, 50), "last@x.sa"), log(new Date(2026, 11, 1, 0, 30), "first@x.sa")]
       .concat(Array.from({ length: 150 }, (_, i) => log(new Date(2026, 11, 20, 9, 0, i), "busy@x.sa")));
     const h = await boot({ viewport: DESKTOP, meId: boss.id, beforeLoad: at(2026, 11, 27, 10), seed: { profiles: [boss, me], audit_log: audit,
-      entries: workdays(boss, "2026-12-01", "2026-12-24").concat(["2026-09-23", "2027-02-22", "2027-03-09", "2027-03-10"].map(d => row(me, d, "holiday"))),
+      entries: workdays(boss, "2026-12-01", "2026-12-24").concat(["2026-09-23", "2027-02-22", "2027-03-09", "2027-03-10"].flatMap(d => [row(me, d, "holiday"), row(boss, d, "holiday")])),
       user_settings: [boss, me].map(x => ({ user_id: x.id, settings: S })), app_settings: [{ id: 1, default_settings: S, allow_registration: true }] } });
     const p = h.page;
     try {
       await goTab(p, "admin");
       await settle(p, 800);
       ok(await soon(() => text(p, "#cnavDescBulk"), "3 public holidays in 2027") === "3 public holidays in 2027", "in December the holidays row is about the coming year", await text(p, "#cnavDescBulk"));
-      const lines = await p.evaluate(() => [...document.querySelectorAll("#companyDaysList span")].map(s => s.textContent));
-      ok(lines.join(" | ") === "Public holidays in 2026: Sep 23. | Public holidays in 2027: Feb 22, Mar 9, Mar 10.", "both years' days are listed", lines.join(" | "));
+      const lines = await p.evaluate(() => ["#companyDaysList", "#companyDaysPastList"].map(id => [...document.querySelectorAll(id + " .day-row:not(.is-open)")]
+        .map(r => r.querySelector(".cu-month").textContent + " " + r.querySelector(".cu-day").textContent).join(", ")).join(" | "));
+      ok(lines === "Feb 22, Mar 9 | Sep 23", "both years' days are listed, the coming ones first", lines);
 
       // Ramadan 2027 starts a day later than the table says (the moon): it is
       // the same Ramadan, so the button adds 2028, with 2027's hours.

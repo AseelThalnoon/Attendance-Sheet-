@@ -45,6 +45,9 @@ const brief = list => list.map(i => `${i.title || i.name || i.type} ${i.from}${i
   ok(got === "Ramadan 2027-02-08..2027-03-08 | Founding Day 2027-02-22 | Eid break 2027-03-09..2027-03-10 | Eid al-Adha 2027-05-16 | National Day 2027-09-23",
     "days the admin marks take the place of the fixed and expected ones", got);
 
+  got = comingUp([day("2027-03-09", "holiday", "عيد الفطر"), day("2027-01-05", "holiday", "Office move")], S, TODAY).filter(i => i.kind === "entry").map(i => i.title || "their own: " + i.name).join(" | ");
+  ok(got === "their own: Office move | Eid al-Fitr", "a holiday marked under the app's name for it, in either language, is read in each person's own", got);
+
   const running = comingUp([day("2026-12-24", "leave"), day("2026-12-27", "leave"), day("2026-12-28", "leave")], S, TODAY);
   ok(running[0].type === "leave" && running[0].inDays < 0 && running[0].to === "2026-12-28", "leave already running is listed until it ends", brief(running));
 

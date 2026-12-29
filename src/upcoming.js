@@ -28,6 +28,18 @@ function fixedTitle(date){
   var f = FIXED_DAYS.find(function(x){ return x.md === date.slice(5); });
   return f ? f.title : "";
 }
+// A holiday is marked under a name typed, or filled in, in the admin's own
+// language. These four are the app's words, so each person reads them in
+// theirs; any other name stays as it was written.
+var KNOWN_NAMES = {
+  "founding day": "Founding Day", "يوم التأسيس": "Founding Day",
+  "national day": "National Day", "اليوم الوطني": "National Day",
+  "eid al-fitr": "Eid al-Fitr", "عيد الفطر": "Eid al-Fitr",
+  "eid al-adha": "Eid al-Adha", "عيد الأضحى": "Eid al-Adha"
+};
+function holidayTitle(date, note){
+  return fixedTitle(date) || KNOWN_NAMES[(note || "").trim().toLowerCase()] || "";
+}
 
 // Days of one kind that follow each other, the week's days off aside: leave
 // on Thursday and Sunday is one stretch in a Sun-Thu week.
@@ -47,8 +59,8 @@ function spansOf(entries, workDays){
         while(d < e.date && workDays.indexOf(dateFromStr(d).getDay()) === -1) d = addDays(d, 1);
         joined = d >= e.date;
       }
-      if(joined){ cur.to = e.date; cur.days++; }
-      else { cur = { type: e.type, from: e.date, to: e.date, days: 1, note: (e.note || "").trim() }; out.push(cur); }
+      if(joined){ cur.to = e.date; cur.days++; cur.dates.push(e.date); }
+      else { cur = { type: e.type, from: e.date, to: e.date, days: 1, dates: [e.date], note: (e.note || "").trim() }; out.push(cur); }
     });
   });
   return out;
@@ -67,7 +79,7 @@ function comingUp(entries, settings, today, limit){
   }), workDays).map(function(s){
     var item = { kind: "entry", type: s.type, from: s.from, to: s.to, days: s.days };
     if(s.type === "holiday"){
-      item.title = fixedTitle(s.from);
+      item.title = holidayTitle(s.from, s.note);
       if(!item.title && s.note) item.name = s.note;
     }
     return item;
@@ -103,4 +115,4 @@ function comingUp(entries, settings, today, limit){
     .slice(0, limit || 6);
 }
 
-export { comingUp, RAMADAN_NAME };
+export { comingUp, spansOf, holidayTitle, RAMADAN_NAME };
