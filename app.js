@@ -554,6 +554,7 @@ import "./src/i18n-ar-4.js";
 import "./src/i18n-ar-5.js";
 import { monthPage, yearPage } from "./src/recap-view.js";
 import { stepIn, positions, slideFrom, leave, flash, enter, pill, crossfade } from "./src/motion.js";
+import { keepHour, foldControl, drawRing } from "./src/sidebar.js";
 
 (function(){
   "use strict";
@@ -3343,6 +3344,8 @@ import { stepIn, positions, slideFrom, leave, flash, enter, pill, crossfade } fr
         btn.tabIndex = on ? 0 : -1;
       });
     }
+    var night = document.getElementById("railNight");
+    if(night) night.setAttribute("aria-checked", resolved === "dark" ? "true" : "false");
     var hint = document.getElementById("modeHint");
     if(hint){
       hint.textContent = appearance.mode === "system"
@@ -3411,6 +3414,13 @@ import { stepIn, positions, slideFrom, leave, flash, enter, pill, crossfade } fr
     if(MODE_IDS.indexOf(mode) === -1) return;
     crossfade(function(){ applyAppearance({palette: appearance.palette, mode: mode}, true); });
   });
+  // The sidebar's own switch. It answers for what is on screen, so a device
+  // that is dark by its own setting goes light, and stays as chosen.
+  onId("railNight", "click", function(){
+    var mode = resolveMode(appearance.mode) === "dark" ? "light" : "dark";
+    crossfade(function(){ applyAppearance({palette: appearance.palette, mode: mode}, true); });
+  });
+  foldControl(document.getElementById("railFold"), function(){ positionRailIndicator(); });
   initRadioGroup(document.getElementById("paletteGrid"), "data-palette", function(palette){
     if(PALETTE_IDS.indexOf(palette) === -1) return;
     crossfade(function(){ applyAppearance({palette: palette, mode: appearance.mode}, true); });
@@ -4878,13 +4888,18 @@ import { stepIn, positions, slideFrom, leave, flash, enter, pill, crossfade } fr
       // No target (a WFH, trip or training day, or a day off): nothing to
       // make, so no time to leave by.
       leave: target ? formatTime12(pad2(Math.floor(leaveMin/60)) + ":" + pad2(leaveMin % 60)) : "",
-      done: !!target && worked >= target
+      done: !!target && worked >= target,
+      share: target ? worked / target : 0
     };
   }
   // Called on every render and once a second by the live clock; repaints only
   // when the clock-in, the time to leave or whether it has passed changes.
   function paintLiveShift(){
     var s = liveShift();
+    // The ring round the phone's clock button: what is done of today's hours.
+    // Full on a finished day, whatever its hours came to; nothing for somebody
+    // else's record, whose clock is not this button's.
+    drawRing(document.getElementById("bnRing"), !isOwnData ? 0 : s ? s.share : clockSurfaceState() === "done" ? 1 : 0);
     var key = s ? s.since + "|" + s.leave + "|" + s.done : "";
     if(key === liveShiftKey) return;
     var wasLive = !!liveShiftKey;
@@ -6820,6 +6835,7 @@ import { stepIn, positions, slideFrom, leave, flash, enter, pill, crossfade } fr
     var h12 = h % 12; if(h12 === 0) h12 = 12;
     var timeStr = h12 + ":" + pad2(d.getMinutes()) + ":" + pad2(d.getSeconds()) + " " + period;
     document.getElementById("liveClock").textContent = timeStr;
+    keepHour(d);
     // Written when it changes, not every second.
     var dateEl = document.getElementById("liveDate"), today = todayStr();
     if(dateEl.getAttribute("data-day") !== today){
@@ -7929,8 +7945,8 @@ import { stepIn, positions, slideFrom, leave, flash, enter, pill, crossfade } fr
     if(!active || !active.offsetParent){ bar.classList.remove("on"); return; }
     var navTop = nav.getBoundingClientRect().top;
     var itemRect = active.getBoundingClientRect();
-    var y = itemRect.top - navTop + itemRect.height / 2 - bar.offsetHeight / 2;
-    bar.style.transform = "translateY(" + y + "px)";
+    bar.style.height = itemRect.height + "px";
+    bar.style.transform = "translateY(" + (itemRect.top - navTop) + "px)";
     bar.classList.add("on");
   }
   window.addEventListener("resize", positionRailIndicator);

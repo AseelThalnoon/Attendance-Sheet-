@@ -735,7 +735,14 @@ function ok(cond, name, detail){
         while(e && (bg === "rgba(0, 0, 0, 0)" || bg === "transparent")){
           e = e.parentElement; if(!e) break; bg = getComputedStyle(e).backgroundColor;
         }
-        return {sel, color: cs.color, bg, opacity: cs.opacity};
+        // As painted: a colour can be a mix or let its ground through, and a
+        // canvas answers in plain numbers for either.
+        const c = document.createElement("canvas"); c.width = c.height = 1;
+        const g = c.getContext("2d", {willReadFrequently: true});
+        const paint = v => { g.fillStyle = v; g.fillRect(0, 0, 1, 1); const d = g.getImageData(0, 0, 1, 1).data; return `rgb(${d[0]}, ${d[1]}, ${d[2]})`; };
+        paint("#fff");
+        const ground = paint(bg);
+        return {sel, color: paint(cs.color), bg: ground, opacity: cs.opacity};
       }).filter(Boolean);
     });
     let worst = 99, worstSel = "";

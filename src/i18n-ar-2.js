@@ -189,6 +189,7 @@ register({
   "In since {t} · Leave at {t2}": "حاضر منذ {t} · الانصراف {t2}",
   "In since {t} · Hours done at {t2}": "حاضر منذ {t} · يكتمل الدوام {t2}",
   "Leave at {t}": "الانصراف {t}",
+  "Leave at": "الانصراف",
   "Hours done at {t}": "يكتمل الدوام {t}",
   "Over by {n}d": "تجاوز الرصيد: {n|day}",
   "{n}d": "{n|day}",
