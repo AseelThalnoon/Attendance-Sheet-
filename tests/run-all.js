@@ -79,6 +79,7 @@ const SUITES = [
   "mobile/controls.js",
   "mobile/collision.js",
   "mobile/touch-floor.js",
+  "mobile/everywhere.js",
   "hostile/hostile.js",
   "apple/devices.js",
   "apple/ios-push.js"
@@ -87,7 +88,7 @@ const SUITES = [
 // The slowest go first, so they overlap each other instead of one of them
 // starting last and running alone at the end.
 const SLOW_FIRST = ["hostile/hostile.js", "regression/collisions.js", "apple/ios-push.js",
-  "apple/devices.js", "regression/passkeys.js", "regression/one-screen.js", "regression/build-output.js"];
+  "mobile/everywhere.js", "apple/devices.js", "regression/passkeys.js", "regression/one-screen.js", "regression/build-output.js"];
 const queue = SLOW_FIRST.filter(s => SUITES.includes(s))
   .concat(SUITES.filter(s => !SLOW_FIRST.includes(s)));
 
