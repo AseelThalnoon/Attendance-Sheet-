@@ -123,8 +123,11 @@ const at = (page, ms, what, arg) => page.evaluate(([ms, what, arg]) => new Promi
     covered(points){
       return points.map(([x, y]) => { const t = document.elementFromPoint(x, y); return !!(t && t.closest(".punch-flood")); });
     },
-    // Each line of the flood beside the line of the panel it replaces.
-    lines(){
+    // Each line of the flood beside the line of the panel it replaces, once the
+    // lines are still: on a busy machine they start to slide late.
+    async lines(){
+      const moving = [...document.querySelectorAll(".punch-flood-text > *")].flatMap(n => n.getAnimations());
+      await Promise.all(moving.map(a => a.finished.catch(() => {})));
       const r = sel => { const n = document.querySelector(sel); if(!n) return null; const b = n.getBoundingClientRect(); return [b.left, b.top, b.height]; };
       return { label: [r(".quick-clock-time .qc-label"), r(".punch-flood-label")],
                time:  [r("#liveClock"), r(".punch-flood-time")],
