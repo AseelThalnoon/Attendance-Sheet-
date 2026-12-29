@@ -282,6 +282,21 @@ async function contrast(page, selectors){
   }
 
   // ---- The movement ----------------------------------------------------------------------------------
+  // ---- Pictures that arrive once you are elsewhere -------------------------------------
+  {
+    const h = await at("13:20", { viewport: PHONE, seed: seed(DONE), beforeLoad: ({ page }) => page.route("**/scene/**", async r => {
+      await new Promise(f => setTimeout(f, 1500));
+      await r.continue().catch(() => {});
+    }) });
+    const p = h.page;
+    try {
+      await goTab(p, "log");
+      ok(await p.evaluate(() => !document.querySelector(".sky-land.is-on")), "(the pictures are still on their way as the Log opens)");
+      await p.waitForFunction(() => document.querySelector(".sky-land.is-on"), null, { timeout: 8000 }).catch(() => {});
+      ok(await p.evaluate(() => /-sunset/.test((document.querySelector(".sky-land.is-on") || {}).src || "")), "a picture that arrives while another tab is open is there on the way back");
+    } finally { await h.close(); }
+  }
+
   // What the opening builds, and whether the metro ran, noted as it happens.
   const watch = ({ page }) => page.addInitScript(() => {
     window.__seen = { rises: 0, trains: [], pieces: 0 };
