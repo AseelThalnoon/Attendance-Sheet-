@@ -5156,6 +5156,18 @@ import { stepIn, positions, slideFrom, leave, flash, enter, pill, crossfade } fr
     }
   }
 
+  // A notification's Clock Out: its own button (see consumeShortcutAction) or
+  // the one beside the message in the bell. A shift the clock can still close
+  // -- today's, or last night's inside the long-shift ceiling -- ends now,
+  // like the banner's Clock Out Now and every other clock button. Until
+  // 2026-12-29 it was closed at the standard end whatever the time: in at
+  // 10:00, reminded at 18:30, one tap, and the day read 10:00 to 16:00. The
+  // standard end is for a day that is over, when nobody knows the real time.
+  function closeShiftFromNotice(entry){
+    if(openShiftTarget(todayStr(), nowTimeStr()) === entry.date) punchClock("out");
+    else quickClockOut(entry, null);
+  }
+
   // ---------- Log ----------
   // A pill is an exception marker. "On target" is the default outcome of an
   // ordinary day, and pilling it put fourteen identical chips down a column
@@ -7547,16 +7559,14 @@ import { stepIn, positions, slideFrom, leave, flash, enter, pill, crossfade } fr
     var params = new URLSearchParams(location.search);
     var action = params.get("action");
     // Also reached from a push notification's "Clock Out" action button
-    // (see sw.js's notificationclick): a specific past day, not "now", so it
-    // goes through the same one-tap path the in-app reminder banner uses
-    // rather than punchClock (which always targets today/resolves overnight).
+    // (see sw.js's notificationclick): the day the reminder was about, which
+    // may be today's or an earlier one by the time it is tapped --
+    // closeShiftFromNotice() knows the difference.
     if(action === "out-date"){
       var date = params.get("date");
       history.replaceState(null, "", location.pathname + location.hash);
       var entry = date && entries.find(function(e){ return e.date === date; });
-      if(entry && entry.clockIn && !entry.clockOut){
-        quickClockOut(entry, null);
-      }
+      if(entry && entry.clockIn && !entry.clockOut) closeShiftFromNotice(entry);
       return;
     }
     if(action !== "in" && action !== "out") return;
@@ -9397,14 +9407,20 @@ import { stepIn, positions, slideFrom, leave, flash, enter, pill, crossfade } fr
     }
     var btn = ev.target.closest("[data-notif-clockout]");
     if(!btn) return;
+    // The bell holds your own messages whoever's record is on screen, and
+    // `entries` is that person's: without this, an admin's Clock Out closed
+    // the shift of the employee they were looking at.
+    if(!isOwnData){
+      showToast("Switch back to \"Viewing: Me\" to clock in or out — you can only punch your own clock.", "error");
+      return;
+    }
     var date = btn.getAttribute("data-notif-clockout");
     var entry = entries.find(function(e){ return e.date === date; });
     // Same path the push notification's own action button takes (see
-    // consumeShortcutAction): a specific past day, closed through
-    // quickClockOut rather than punchClock, which always targets today.
+    // consumeShortcutAction).
     if(entry && entry.clockIn && !entry.clockOut){
       if(notifPanelClose) notifPanelClose();
-      quickClockOut(entry, null);
+      closeShiftFromNotice(entry);
     } else {
       showToast("That shift is already closed.", "error");
     }

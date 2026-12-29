@@ -29,7 +29,7 @@ process.emitWarning = emitWarning;
 const sandbox = { Date, Math, JSON, Number, String, Array, Object, Map, Set, isFinite };
 vm.createContext(sandbox);
 vm.runInContext(js, sandbox);
-const { dueReminders, dueClockInReminders } = sandbox;
+const { dueReminders, dueClockInReminders, quietUserIds } = sandbox;
 
 let pass = 0, fail = 0;
 const failures = [];
@@ -56,8 +56,8 @@ const titles = (res) => res.notifications.map(n => n.title);
   const r = dueReminders(open, mine(), {}, [], at("2026-11-09", "16:30"));
   eq(titles(r), ["Still clocked in"], "same day: reminded 30 minutes after the 8 hours are done");
   eq(r.guards, [sent("2026-11-09", "2026-11-09")], "same day: recorded against today");
-  eq(r.notifications[0].action_payload, { date: "2026-11-09", standard_out: "16:00", label: "Clock Out at 4:00 PM" },
-    "same day: the Clock Out action carries the day and its standard end");
+  eq(r.notifications[0].action_payload, { date: "2026-11-09", standard_out: "16:00", label: "Clock Out" },
+    "same day: the Clock Out action carries the day and names no time -- the app clocks out when it is tapped");
   eq(titles(dueReminders(open, mine(), {}, [sent("2026-11-09", "2026-11-09")], at("2026-11-09", "18:00"))), [],
     "same day: not again on the next hourly run");
 }
@@ -73,11 +73,13 @@ const titles = (res) => res.notifications.map(n => n.title);
   const r = dueReminders(open, mine(), {}, [], at("2026-11-09", "12:30"));
   eq(titles(r), ["Still clocked in"], "half day: reminded 30 minutes after its 4 hours, not its 8");
   eq(r.notifications[0] && r.notifications[0].action_payload,
-    { date: "2026-11-09", standard_out: "12:00", label: "Clock Out at 12:00 PM" },
-    "half day: the Clock Out action writes when the half day's hours were done");
+    { date: "2026-11-09", standard_out: "12:00", label: "Clock Out" },
+    "half day: the same on the day itself");
 
   const past = [shift("2026-11-08", "07:44", { type: "halfleave" })];
   const p = dueReminders(past, mine(), {}, [sent("2026-11-08", "2026-11-08")], at("2026-11-09", "08:00"));
+  eq(p.notifications.length && p.notifications[0].action_payload.label, "Clock Out at 11:44 AM",
+    "half day left open on an earlier day: the button names that time");
   eq(p.notifications.length && p.notifications[0].action_payload.standard_out, "11:44",
     "half day left open on an earlier day: the action writes clock-in plus 4 hours");
 
@@ -181,7 +183,7 @@ const titles = (res) => res.notifications.map(n => n.title);
 {
   const due = (opts) => dueClockInReminders(
     opts.users || ["u1"], opts.settings || mine(), opts.org || {}, opts.recent || [],
-    new Set(opts.sent || []), opts.now);
+    new Set(opts.sent || []), new Set(opts.gone || []), opts.now);
   eq(titles(due({ now: at("2026-11-09", "08:29") })), [],
     "clock-in: nothing before 30 minutes past the start time");
   const r = due({ now: at("2026-11-09", "08:30") });
@@ -219,7 +221,85 @@ const titles = (res) => res.notifications.map(n => n.title);
     "clock-in: reminded 30 minutes after the period's start time");
   eq(titles(due({ now: at("2026-11-09", "09:15"), users: ["nobody"], settings: mine(), org: { standardIn: "09:00" } })), [],
     "clock-in: no settings row -- the org default's start time applies");
+  eq(titles(due({ now: at("2026-11-09", "08:30"), users: ["u1", "u2"], gone: ["u2"] })), ["You haven't clocked in"],
+    "clock-in: not to someone who stopped using the app");
 }
 
-console.log(`  clockout-reminders  pass ${pass}   fail ${fail}`);
-if(fail){ console.log(failures.map(f => "    x " + f).join("\n")); process.exit(1); }
+// ---------- Who stopped using the app (2026-12-29) ----------
+{
+  const now = at("2026-12-28", "08:30");
+  const seen = (id, when) => ({ id, last_seen_at: when });
+  eq(quietUserIds(["old", "edge", "new", "never", "unlisted"], [
+    seen("old", "2026-09-09T12:00:00+00:00"), seen("edge", "2026-12-14T08:30:00+03:00"),
+    seen("new", "2026-12-27T05:00:00+00:00"), seen("never", null), seen("other", "2026-01-01T00:00:00+00:00")], now),
+    ["old"], "quiet: only after more than 14 days, and never for somebody with no date on record");
+}
+
+// ---------- The whole job, against a pretend database ----------
+// The rules above are only as good as the rows the handler hands them.
+async function runJob(tables, now, failing){
+  const inserted = {};
+  const from = (table) => {
+    let rows = (tables[table] || []).slice();
+    const q = {
+      select: () => q,
+      eq: (c, v) => { rows = rows.filter(r => r[c] === v); return q; },
+      neq: (c, v) => { rows = rows.filter(r => r[c] !== v); return q; },
+      gte: (c, v) => { rows = rows.filter(r => r[c] >= v); return q; },
+      lte: (c, v) => { rows = rows.filter(r => r[c] <= v); return q; },
+      in: (c, v) => { rows = rows.filter(r => v.includes(r[c])); return q; },
+      is: (c, v) => { rows = rows.filter(r => (r[c] ?? null) === v); return q; },
+      not: (c, _op, v) => { rows = rows.filter(r => (r[c] ?? null) !== v); return q; },
+      maybeSingle: () => Promise.resolve({ data: rows[0] || null, error: null }),
+      insert: (r) => { (inserted[table] = inserted[table] || []).push(...r); return Promise.resolve({ error: null }); },
+      upsert: (r) => { (inserted[table] = inserted[table] || []).push(...r); return Promise.resolve({ error: null }); },
+      then: (res, rej) => Promise.resolve(failing === table
+        ? { data: null, error: { message: "down" } } : { data: rows, error: null }).then(res, rej)
+    };
+    return q;
+  };
+  class FakeDate extends Date { static now(){ return now; } constructor(...a){ super(...(a.length ? a : [now])); } }
+  let handler = null;
+  process.emitWarning = () => {};
+  const body = stripTypeScriptTypes(ts.slice(from0));
+  process.emitWarning = emitWarning;
+  const box = { Date: FakeDate, Math, JSON, Number, String, Array, Object, Map, Set, Promise, isFinite, Response, atob,
+    Deno: { serve: (fn) => { handler = fn; } }, supabase: { from }, SERVICE_ROLE_KEY: "key" };
+  vm.createContext(box);
+  vm.runInContext(body, box);
+  await handler({ headers: { get: () => "Bearer key" } });
+  return (inserted.push_notifications || []).map(n => n.target_user_ids[0] + ": " + n.title);
+}
+const from0 = ts.indexOf("function calledByScheduler(");
+if(from0 === -1) throw new Error("check-clockout-reminders/index.ts: handler anchors not found");
+
+(async () => {
+  // Monday 28 Dec 2026, 08:30. Five people with a device, nobody clocked in.
+  const now = at("2026-12-28", "08:30");
+  const ids = ["regular", "gone", "gone-holiday", "back-from-leave", "unknown"];
+  const long = "2026-12-01T06:00:00+00:00";
+  const tables = {
+    push_subscriptions: ids.map(user_id => ({ user_id })),
+    profiles: [
+      { id: "regular", last_seen_at: "2026-12-27T13:00:00+00:00" },
+      { id: "gone", last_seen_at: "2026-09-09T12:00:00+00:00" },
+      { id: "gone-holiday", last_seen_at: long },
+      { id: "back-from-leave", last_seen_at: long },
+      { id: "unknown", last_seen_at: null }],
+    entries: [
+      { user_id: "gone", date: "2027-03-07", type: "holiday", clock_in: null, clock_out: null },
+      { user_id: "gone", date: "2026-12-31", type: "leave", clock_in: null, clock_out: null },
+      { user_id: "gone-holiday", date: "2026-12-20", type: "holiday", clock_in: null, clock_out: null },
+      { user_id: "back-from-leave", date: "2026-12-27", type: "leave", clock_in: null, clock_out: null }]
+  };
+  eq(await runJob(tables, now), ["regular", "back-from-leave", "unknown"].map(u => u + ": You haven't clocked in"),
+    "job: reminds whoever still uses the app and whoever was on leave; not somebody gone, public holidays or not");
+  const back = Object.assign({}, tables, { profiles: tables.profiles.map(p => p.id === "gone" ? { id: "gone", last_seen_at: "2026-12-28T05:00:00+00:00" } : p) });
+  eq((await runJob(back, now)).includes("gone: You haven't clocked in"), true, "job: opening the app once starts them again");
+  eq(await runJob(tables, now, "profiles"), [], "job: when who-was-last-here cannot be read, nobody is reminded this run");
+  const open = Object.assign({}, tables, { entries: [{ user_id: "gone", date: "2026-12-27", type: "regular", clock_in: "08:00", clock_out: null }] });
+  eq((await runJob(open, now)).includes("gone: You never clocked out"), true, "job: an open shift is still followed up, whoever left it");
+
+  console.log(`  clockout-reminders  pass ${pass}   fail ${fail}`);
+  if(fail){ console.log(failures.map(f => "    x " + f).join("\n")); process.exit(1); }
+})().catch(err => { console.error(err); process.exit(1); });

@@ -193,9 +193,12 @@ function dueReminders(
       if (nowMin < toMinutes(scheduleTimeFor(settings, today, "standardIn"))) continue;
     }
 
-    // What the Clock Out button writes (quickClockOutTime in app.js): the
-    // standard end, or on a half day the moment its hours were done -- the
-    // standard end recorded a full day, about four hours that never happened.
+    // What Clock Out writes once the day is over (quickClockOutTime in
+    // app.js): the standard end, or on a half day the moment its hours were
+    // done -- the standard end recorded a full day, about four hours that
+    // never happened. On the day itself the app clocks out at the minute it is
+    // tapped (closeShiftFromNotice), so the button names no time: it said
+    // "Clock Out at 4:00 PM" to someone still at work at 6:30.
     const standardOut = half
       ? timeAfter(entry.clock_in.slice(0, 5), dayTarget)
       : scheduleTimeFor(settings, entry.date, "standardOut");
@@ -211,7 +214,7 @@ function dueReminders(
       target_type: "users",
       target_user_ids: [entry.user_id],
       action: "clock_out",
-      action_payload: { date: entry.date, standard_out: standardOut, label: `Clock Out at ${formatTime12(standardOut)}` },
+      action_payload: { date: entry.date, standard_out: standardOut, label: isToday ? "Clock Out" : `Clock Out at ${formatTime12(standardOut)}` },
       scheduled_for: new Date(nowMs).toISOString(),
     });
     guards.push({ user_id: entry.user_id, entry_date: entry.date, sent_on: today });
@@ -232,8 +235,26 @@ function dueReminders(
 //     ahead counts as logged, and so does a punch on another device,
 //   * and no shift still open from yesterday (a night shift is clocked in),
 //   * from CLOCKIN_GRACE_MIN after their start time until their end time:
-//     after the end of the day it is a record to fix, not a punch to make.
+//     after the end of the day it is a record to fix, not a punch to make,
+//   * who still uses the app (quietUserIds below).
 const CLOCKIN_GRACE_MIN = REMINDER_GRACE_MIN;
+
+// Someone who stopped using the app without turning notifications off was
+// told "You haven't clocked in" every workday, for good: 29 times by
+// 2026-12-28, to a person who had never logged a day and last opened the app
+// on 9 September. The owner chose (2026-12-29) to stop after this many days
+// without opening it; opening it once starts the reminders again.
+const QUIET_AFTER_DAYS = 14;
+
+// Which of these people have not opened the app in that long. Nobody on
+// record as ever opening it (no last_seen_at) counts as unknown, not as gone.
+function quietUserIds(userIds: string[], profileRows: any[], nowMs: number): string[] {
+  const seen = new Map(profileRows.map((p) => [p.id, Date.parse(p.last_seen_at ?? "")]));
+  return userIds.filter((id) => {
+    const at = seen.get(id);
+    return at !== undefined && isFinite(at) && nowMs - at > QUIET_AFTER_DAYS * 86400000;
+  });
+}
 
 function dueClockInReminders(
   userIds: string[],
@@ -241,6 +262,7 @@ function dueClockInReminders(
   orgDefault: Record<string, any>,
   recentEntries: any[],        // every entry dated yesterday or today
   sentTodayIds: Set<string>,   // clockin_reminders_sent rows for today
+  goneIds: Set<string>,        // quiet, and not because they were away
   nowMs: number,
 ) {
   const local = new Date(nowMs + RIYADH_OFFSET_MS);
@@ -251,7 +273,7 @@ function dueClockInReminders(
   const guards: any[] = [];
 
   for (const userId of userIds) {
-    if (sentTodayIds.has(userId)) continue;
+    if (sentTodayIds.has(userId) || goneIds.has(userId)) continue;
     const raw = settingsByUser.has(userId)
       ? settingsByUser.get(userId)
       : Object.keys(orgDefault).length ? orgDefault : {};
@@ -361,16 +383,33 @@ Deno.serve(async (req) => {
   // table means no clock-in reminders at all, never one every fifteen minutes.
   let clockInQueued = 0;
   const yesterday = dateStr(new Date(Date.now() + RIYADH_OFFSET_MS - 86400000));
-  const [{ data: subs, error: subsErr }, { data: recent, error: recentErr }, { data: sentRows, error: sentErr }] =
-    await Promise.all([
-      supabase.from("push_subscriptions").select("user_id"),
-      supabase.from("entries").select("user_id, date, clock_in, clock_out, type").gte("date", yesterday).lte("date", today),
-      supabase.from("clockin_reminders_sent").select("user_id").eq("sent_on", today),
-    ]);
-  if (!subsErr && !recentErr && !sentErr) {
-    const userIds = [...new Set((subs ?? []).map((s) => s.user_id))];
+  const [
+    { data: subs, error: subsErr },
+    { data: recent, error: recentErr },
+    { data: sentRows, error: sentErr },
+    { data: seenRows, error: seenErr },
+  ] = await Promise.all([
+    supabase.from("push_subscriptions").select("user_id"),
+    supabase.from("entries").select("user_id, date, clock_in, clock_out, type").gte("date", yesterday).lte("date", today),
+    supabase.from("clockin_reminders_sent").select("user_id").eq("sent_on", today),
+    supabase.from("profiles").select("id, last_seen_at"),
+  ]);
+  const userIds = [...new Set((subs ?? []).map((s) => s.user_id))];
+  // Three weeks of leave is three weeks without opening the app, and the
+  // morning after it is when a reminder is worth most. So anyone with a day of
+  // their own on record in that time is away, not gone. Public holidays do not
+  // count: an admin marks those for everybody at once.
+  const quiet = quietUserIds(userIds, seenRows ?? [], Date.now());
+  const since = dateStr(new Date(Date.now() + RIYADH_OFFSET_MS - QUIET_AFTER_DAYS * 86400000));
+  const { data: awayRows, error: awayErr } = quiet.length
+    ? await supabase.from("entries").select("user_id").in("user_id", quiet)
+        .gte("date", since).lte("date", today).neq("type", "holiday")
+    : { data: [], error: null };
+  if (!subsErr && !recentErr && !sentErr && !seenErr && !awayErr) {
+    const away = new Set((awayRows ?? []).map((r) => r.user_id));
+    const goneIds = new Set(quiet.filter((id) => !away.has(id)));
     const sentTodayIds = new Set((sentRows ?? []).map((r) => r.user_id));
-    const due = dueClockInReminders(userIds, settingsByUser, orgDefault, recent ?? [], sentTodayIds, Date.now());
+    const due = dueClockInReminders(userIds, settingsByUser, orgDefault, recent ?? [], sentTodayIds, goneIds, Date.now());
     if (due.notifications.length) {
       const { error: inErr } = await supabase.from("push_notifications").insert(due.notifications);
       if (!inErr) {

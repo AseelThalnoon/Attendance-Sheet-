@@ -71,7 +71,11 @@ a file copy"; see README, **Publishing**).
   day overwrite each other, `updated_at` exists but is unchecked).
 - Web push exists: `push_subscriptions`, `push_notifications` and
   `push_deliveries`, a `send-push` edge function, and a scheduled clock-out
-  reminder guarded to at most one per open shift per day. An admin composes
+  reminder guarded to at most one per open shift per day. A reminder's Clock
+  Out records the time it is tapped, and the standard end only once the day is
+  over. Reminders are dropped at midnight if the phone never came on, and
+  clock-in reminders stop for someone who has not opened the app in 14 days
+  (time off does not count) until they open it again. An admin composes
   and targets messages from the Admin console and can see which devices
   actually received them. The installed icon still carries its own badge for
   open shifts, independently of push.
