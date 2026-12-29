@@ -38,8 +38,8 @@ const supabase = {
 const SERVICE_ROLE_KEY = "the-service-role-key";
 const sandbox = { URL, JSON, Math, atob, supabase, SERVICE_ROLE_KEY };
 vm.createContext(sandbox);
-vm.runInContext(js + "\n;globalThis.__x = { tokenRole, callerMaySend, isPushService, UUID, CORS };", sandbox);
-const { tokenRole, callerMaySend, isPushService, UUID, CORS } = sandbox.__x;
+vm.runInContext(js + "\n;globalThis.__x = { tokenRole, callerMaySend, isPushService, UUID, CORS, pushOptions };", sandbox);
+const { tokenRole, callerMaySend, isPushService, UUID, CORS, pushOptions } = sandbox.__x;
 
 let pass = 0, fail = 0;
 const failures = [];
@@ -115,6 +115,23 @@ const req = token => ({ headers: { get: name => (name === "Authorization" && tok
   authUser = { id: "u1" }; authError = null; profileRole = "user";
   ok(await callerMaySend(req(jwt({ role: "authenticated", sub: "u1", app_metadata: { role: "admin" }, user_role: "admin" }))) === false,
     "a token that calls itself an admin is still judged by the database");
+
+  // ---- How long a message may wait (2026-12-29) ---------------------------------
+  // On the library's defaults a push service held every message for four
+  // weeks, so "You haven't clocked in" could arrive days late.
+  const at = (date, hhmm) => Date.parse(`${date}T${hhmm}:00+03:00`);
+  const opt = (action, now) => JSON.stringify(pushOptions(action, now));
+  ok(opt("clock_in", at("2026-12-28", "08:30")) === JSON.stringify({ TTL: 15.5 * 3600, urgency: "high" }),
+    "a clock-in reminder is dropped at midnight in Riyadh, and is urgent", opt("clock_in", at("2026-12-28", "08:30")));
+  ok(pushOptions("clock_out", at("2026-12-28", "16:15")).TTL === 7.75 * 3600, "so is a clock-out reminder");
+  ok(pushOptions("clock_in", at("2026-12-28", "01:00")).TTL === 23 * 3600,
+    "the day is Riyadh's, not UTC's (22:00 the evening before)");
+  ok(pushOptions("clock_out", at("2026-12-28", "23:50")).TTL === 3600, "one sent late at night still has an hour to arrive");
+  ok(Number.isInteger(pushOptions("clock_in", at("2026-12-28", "08:30") + 123).TTL), "whole seconds: the header takes nothing else");
+  ok(opt(null, at("2026-12-28", "08:30")) === "{}" && opt(undefined, at("2026-12-28", "08:30")) === "{}",
+    "an administrator's own message still waits for the phone to come back");
+  ok(/webpush\.sendNotification\(\s*\{[^}]*\{[^}]*\}\s*\},\s*payload,\s*pushOptions\(notification\.action, Date\.now\(\)\),?\s*\)/.test(ts),
+    "and the send is given them");
 
   // ---- The small things --------------------------------------------------------
   ok(UUID.test("0b7c0c0e-6a55-4d2e-9a43-1f2e3d4c5b6a") && !UUID.test("1; drop table") && !UUID.test("abc"),

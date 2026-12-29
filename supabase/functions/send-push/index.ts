@@ -109,6 +109,29 @@ const CORS = {
 };
 const JSON_HEADERS = { ...CORS, "Content-Type": "application/json" };
 
+// How long a push service may hold a message for a device that is off, and how
+// soon it hands it to one that is asleep. Until 2026-12-29 every message went
+// out on the library's defaults: held for four weeks, at normal urgency. So
+// "You haven't clocked in" could reach a phone days after the morning it was
+// about, and a dozing Android phone could sit on a reminder until it next woke.
+//
+// A reminder (action clock_in or clock_out) is about today. It is dropped at
+// midnight Riyadh time (UTC+3 all year, as in check-clockout-reminders), with
+// at least an hour to arrive in for one sent late at night, and is marked
+// urgent. An administrator's own message keeps the defaults: it is worth
+// reading whenever the phone comes back.
+const RIYADH_OFFSET_MS = 3 * 60 * 60 * 1000;
+const DAY_MS = 24 * 60 * 60 * 1000;
+const REMINDER_ACTIONS = ["clock_in", "clock_out"];
+const REMINDER_MIN_TTL_S = 60 * 60;
+
+function pushOptions(action: string | null | undefined, nowMs: number): { TTL?: number; urgency?: "high" } {
+  if (!REMINDER_ACTIONS.includes(action ?? "")) return {};
+  const intoDay = (nowMs + RIYADH_OFFSET_MS) % DAY_MS;
+  const untilMidnight = Math.floor((DAY_MS - intoDay) / 1000);
+  return { TTL: Math.max(REMINDER_MIN_TTL_S, untilMidnight), urgency: "high" };
+}
+
 Deno.serve(async (req) => {
   // Answered before anything else, and with nothing else: a preflight carries
   // no token, and it must never be mistaken for a tick and start a send.
@@ -274,6 +297,7 @@ async function sendOne(notification: Record<string, any>) {
       await webpush.sendNotification(
         { endpoint: sub.endpoint, keys: { p256dh: sub.p256dh, auth: sub.auth } },
         payload,
+        pushOptions(notification.action, Date.now()),
       );
       sent++;
       deliveries.push({

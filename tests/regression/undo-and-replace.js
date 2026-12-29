@@ -8,6 +8,9 @@
 //     a word, and "An entry for 17 Nov already exists. Replace it?" wiped the
 //     morning's clock-in without saying that was what it held, and with no
 //     Undo.
+//   * A reminder's Clock Out in the bell closed today's shift at the 4 PM
+//     standard end whatever the time was, and closed the shift of whoever an
+//     admin was looking at (2026-12-29).
 //   * Messages sat on the phone's bottom bar for four to eight seconds.
 //   * Nothing held a copy of the team's records outside the live database;
 //     Admin > Backup & Storage has Download Team Backup.
@@ -231,6 +234,63 @@ const todayRow = h => h.backend.state.entries.find(e => e.user_id === me.id && e
       }));
       ok(/Backed up 31d ago/.test(stale.nav) && stale.attention, "a month later it asks for a fresh copy", JSON.stringify(stale));
       ok(h.errors.length === 0, "export: no script errors", h.errors.join(" | "));
+    } finally { await h.close(); }
+  }
+
+  // ---- Clock Out from a reminder in the bell ---------------------------------
+  {
+    const hhmm = d => String(d.getHours()).padStart(2, "0") + ":" + String(d.getMinutes()).padStart(2, "0");
+    const dayAgo = new Date(); dayAgo.setDate(dayAgo.getDate() - 1);
+    const yesterday = D.dateStr(dayAgo);
+    const reminder = (who, date) => ({ id: "00000000-0000-4000-8000-0000000000" + (date === today ? "01" : "02"),
+      created_by: null, title: "Reminder " + date, body: "Still open.", target_type: "users", target_user_ids: [who],
+      action: "clock_out", action_payload: { date, standard_out: "16:00", label: "Clock Out" },
+      status: "sent", sent_at: new Date().toISOString(), created_at: new Date().toISOString() });
+    const press = async (page, date) => {
+      await page.evaluate(() => document.getElementById("notifBtn").click());
+      await settle(page, 500);
+      return page.evaluate(d => {
+        const b = document.querySelector('[data-notif-clockout="' + d + '"]');
+        if(b) b.click();
+        return !!b;
+      }, date);
+    };
+    const rowOf = (h, who, date) => h.backend.state.entries.find(e => e.user_id === who && e.date === date);
+
+    // Your own, today's: the time it is now.
+    let h = await boot({ viewport: PHONE, meId: me.id, seed: seed({ push_notifications: [reminder(me.id, today)] }) });
+    try {
+      const from = hhmm(new Date());
+      ok(await press(h.page, today), "the bell's reminder has a Clock Out");
+      await settle(h.page, 1500);
+      const out = String(rowOf(h, me.id, today).clock_out || "").slice(0, 5);
+      ok(out === from || (out > from && out <= hhmm(new Date())), "today's shift is clocked out at the time of the tap", JSON.stringify({ from, out }));
+      ok(h.errors.length === 0, "bell clock-out: no script errors", h.errors.join(" | "));
+    } finally { await h.close(); }
+
+    // Your own, a day that is over: still the standard end.
+    h = await boot({ viewport: PHONE, meId: me.id, seed: seed({
+      push_notifications: [reminder(me.id, yesterday)],
+      entries: [{ id: 6, user_id: me.id, date: yesterday, clock_in: "00:01:00", clock_out: null, type: "regular", note: "",
+        updated_at: "2026-01-01T00:00:00Z" }] }) });
+    try {
+      await press(h.page, yesterday);
+      await settle(h.page, 1000);
+      const out = String(rowOf(h, me.id, yesterday).clock_out || "").slice(0, 5);
+      ok(out === D.SETTINGS.standardOut, "a forgotten day is still closed at the standard end", out);
+    } finally { await h.close(); }
+
+    // An admin's own reminder, with an employee's record on screen.
+    const boss = people[0];
+    h = await boot({ viewport: DESKTOP, meId: boss.id, seed: seed({ push_notifications: [reminder(boss.id, today)] }) });
+    try {
+      await h.page.selectOption("#viewerSelect", me.id);
+      await settle(h.page, 800);
+      ok(await press(h.page, today), "an admin's bell keeps their own reminder while they look at somebody else");
+      await settle(h.page, 1000);
+      ok(rowOf(h, me.id, today).clock_out == null, "its Clock Out leaves the employee's shift alone", JSON.stringify(rowOf(h, me.id, today)));
+      const t = await toasts(h.page);
+      ok(t.some(x => /Viewing: Me/.test(x)), "and says why", JSON.stringify(t));
     } finally { await h.close(); }
   }
 

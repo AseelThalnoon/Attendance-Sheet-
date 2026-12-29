@@ -48,6 +48,15 @@ async function recoverFromStaleRecord(){ window.__staleRecoveries++; }
 // (?action=in|out) and doesn't regress while gaining the out-date case.
 window.__punchCalls = [];
 async function punchClock(kind){ window.__punchCalls.push(kind); }
+
+// A fixed clock, so which day is "today" does not depend on when this runs.
+// openShiftTarget() below is the app's own.
+window.__today = "2026-08-20"; window.__now = "18:30";
+function todayStr(){ return window.__today; }
+function nowTimeStr(){ return window.__now; }
+function dayBefore(d){ var x = new Date(d + "T00:00:00Z"); x.setUTCDate(x.getUTCDate() - 1); return x.toISOString().slice(0, 10); }
+var EXCUSED_TYPES = ["leave", "sick", "holiday", "other"];
+var LONG_SHIFT_MIN = 12 * 60;
 `;
 
 const html = `<!doctype html><meta charset="utf-8"><title>push actions harness</title>
@@ -56,6 +65,7 @@ ${stubs}
 var entries = [];
 ${slice("function quickClockOutTime(e){", "function openShiftCount(){")}
 ${slice("async function quickClockOut(entry, btn){", "// ---------- Log ----------")}
+${slice("function openShiftTarget(today, timeNow){", "async function resolveOvernightTarget(")}
 ${slice("function consumeShortcutAction(){", "var CLOCK_IN_PATH")}
 window.consumeShortcutAction = consumeShortcutAction;
 window.setEntries = function(list){ entries.length = 0; list.forEach(function(e){ entries.push(e); }); };
@@ -65,5 +75,6 @@ window.setEntries = function(list){ entries.length = 0; list.forEach(function(e)
 fs.writeFileSync(OUT, html);
 if(!/async function quickClockOut/.test(html)) throw new Error("harness is missing quickClockOut");
 if(!/function quickClockOutTime/.test(html)) throw new Error("harness is missing quickClockOutTime");
+if(!/function closeShiftFromNotice/.test(html)) throw new Error("harness is missing closeShiftFromNotice");
 if(!/function consumeShortcutAction/.test(html)) throw new Error("harness is missing consumeShortcutAction");
 module.exports = { OUT };
