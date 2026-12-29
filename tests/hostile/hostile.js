@@ -1009,13 +1009,14 @@ async function run(){
     ok(empties.crash && empties.notify,
       "Crash Reports and the notification history hide their filters when there is nothing to filter", JSON.stringify(empties));
 
-    // Company-Wide Days: no Sick Leave for a whole team, and the holidays the
-    // menu row counts are named in the section.
+    // Company-Wide Days: no Sick Leave for a whole team, and a day marked for
+    // everyone is on the list the menu row counts. The page itself is
+    // regression/company-days.js.
     await h.page.click("#cnav-admin-bulk");
     await settle(h.page, 300);
     const kinds = await h.page.evaluate(() => [...document.querySelectorAll("#bulkApplyType option")].map(o => o.value));
     ok(!kinds.includes("sick"), "Mark as offers no Sick Leave for the whole team", JSON.stringify(kinds));
-    ok(!(await shown("#companyDaysList")), "with no holidays marked, no list of them");
+    ok(!(await shown("#companyDaysList .day-remove")), "with nothing marked, nothing is listed as marked");
     await h.page.click("#bulkApplyBtn");
     await settle(h.page, 400);
     const ask = await h.page.evaluate(() => ({
@@ -1025,17 +1026,18 @@ async function run(){
     ok(ask.title === "Mark for everyone?" && ask.yes === "Mark for Everyone", "the dialog uses the button's words", JSON.stringify(ask));
     await h.page.click(".modal-overlay .modal-confirm");
     await settle(h.page, 900);
-    // Today's holiday. In December the row is about the coming year instead.
+    // Today's holiday. In December the row is about the coming year instead,
+    // and in the month before a fixed holiday it says that one isn't marked.
     const y = String(new Date().getFullYear());
     const row = new Date().getMonth() === 11 ? "No public holidays in " + (+y + 1) + " yet" : "1 public holiday in " + y;
     const marked = await h.page.evaluate(() => ({
-      list: document.getElementById("companyDaysList").hidden ? "" : document.getElementById("companyDaysList").textContent,
+      rows: [...document.querySelectorAll("#companyDaysList .day-row:not(.is-open) .cu-sub span:last-child")].map(e => e.textContent).join("|"),
       nav: document.getElementById("cnavDescBulk").textContent,
       away: document.getElementById("cnavDescAway").textContent
     }));
     ok(h.backend.state.entries.filter(e => e.type === "holiday").length === 3, "everyone gets the day", h.backend.state.entries.length);
-    ok(marked.list.startsWith("Public holidays in " + y + ": ") && marked.nav === row,
-      "the section names the day and the menu row counts it at once", JSON.stringify(marked));
+    ok(marked.rows === "Everyone" && (marked.nav === row || / not marked yet$/.test(marked.nav)),
+      "the page lists the day and the menu row counts it at once", JSON.stringify(marked));
     ok(marked.away === "Everyone away 1 day this week", "Who's Away's row says it without calling it a day off", marked.away);
     ok(h.errors.length === 0, "admin layout: no script errors", h.errors.join(" | "));
     await h.close();

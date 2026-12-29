@@ -1406,6 +1406,10 @@ what its section holds.
 - **A count you can check.** Company-Wide Days' row counts this year's public
   holidays, and the section lists them. Sick Leave is not on its Mark as list:
   a whole team is not off sick on one date.
+- **The list says what to do next.** Company-Wide Days opens on the days ahead,
+  each on the date leaf the Overview's Coming up uses: filled when it is
+  marked, a dashed outline while it isn't, with the one button that row needs.
+  The form is for days the list doesn't know about.
 
 **Both name and photo are shared with the team**, so one line covers both. They
 used to carry a caption each, back when they had opposite answers to "who sees

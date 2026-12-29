@@ -544,6 +544,7 @@ import { makeSchedule } from "./src/schedule.js";
 import { makeRecap } from "./src/recap.js";
 import { leaveYear } from "./src/leave.js";
 import { comingUp, RAMADAN_NAME } from "./src/upcoming.js";
+import { companyDays, COMPANY_TYPES } from "./src/company-days.js";
 import { getLang, isArabic, setLang, locale as appLocale, t, count, translateTree, retranslate, watch as watchTranslations,
   entries as labelDefaults, setOverrides as setLabelOverrides, getOverrides as getLabelOverrides } from "./src/i18n.js";
 // The Arabic, by area. Each registers its entries with src/i18n.js as it loads.
@@ -711,14 +712,15 @@ import { mountSky, isTight, paintSky, openSky, warmSky, train, words as skyWords
   // a single-row call: 250 rows meant 250 sequential round trips, 30–50 seconds
   // during which closing the tab or losing the connection left a half-written
   // timesheet that looked complete. Chunked so one request never gets unwieldy.
+  // Answers with the rows as saved.
   async function sbBulkUpsertEntries(rows){
-    var CHUNK = 200, saved = 0;
+    var CHUNK = 200, saved = [];
     for(var i=0;i<rows.length;i+=CHUNK){
       var res = await supabase.from("entries")
         .upsert(rows.slice(i, i+CHUNK), {onConflict:"user_id,date"})
-        .select("id");
+        .select("id,user_id,date");
       if(res.error) throw res.error;
-      saved += (res.data || []).length;
+      saved = saved.concat(res.data || []);
     }
     return saved;
   }
@@ -6640,7 +6642,7 @@ import { mountSky, isTight, paintSky, openSky, warmSky, train, words as skyWords
     });
     var applied = 0, bulkErr = null;
     try{
-      applied = await sbBulkUpsertEntries(rows);
+      applied = (await sbBulkUpsertEntries(rows)).length;
       dates.forEach(function(d){ delete dismissedReminders[d]; });
       persistDismissals();
     }catch(err){ bulkErr = err; }
@@ -8623,9 +8625,9 @@ import { mountSky, isTight, paintSky, openSky, warmSky, train, words as skyWords
     beginBulkOperation();
     var imported = 0, bulkErr = null;
     try{
-      imported = await sbBulkUpsertEntries(parsed.map(function(rec2){
+      imported = (await sbBulkUpsertEntries(parsed.map(function(rec2){
         return entryToRow(rec2, currentUser.id);
-      }));
+      }))).length;
       parsed.forEach(function(rec2){ delete dismissedReminders[rec2.date]; });
       persistDismissals();
     }catch(err){ bulkErr = err; }
@@ -8749,7 +8751,7 @@ import { mountSky, isTight, paintSky, openSky, warmSky, train, words as skyWords
         beginBulkOperation();
         var done = 0, jsonErr = null;
         try{
-          done = await sbBulkUpsertEntries(clean.map(function(r){ return entryToRow(r, currentUser.id); }));
+          done = (await sbBulkUpsertEntries(clean.map(function(r){ return entryToRow(r, currentUser.id); }))).length;
           clean.forEach(function(r){ delete dismissedReminders[r.date]; });
           persistDismissals();
           if(applySettings){
@@ -10307,19 +10309,27 @@ import { mountSky, isTight, paintSky, openSky, warmSky, train, words as skyWords
   }
   onId("adminUsersList", "click", adminRoleClick);
 
-  // Applies one entry to every registered user across a date range — the
-  // "mark a multi-day public holiday for the whole team in one click" case.
+  // One entry for each person across a run of days: a public holiday, a day's
+  // training. Everyone means everyone with a working account.
   var BULK_APPLY_MAX_ENTRIES = 500; // safety cap: days x team members
+  var companyDaysBusy = false;
 
-  onId("bulkApplyBtn", "click", async function(){
+  function teamPeople(){
+    return (adminUsersCache.length ? adminUsersCache : allProfiles).filter(function(p){ return !p.deactivated; });
+  }
+  function peopleCount(n){ return n + (n === 1 ? " person" : " people"); }
+  // One date, or a stretch with its length.
+  function daysSaid(dates){
+    return dates.length === 1 ? "on " + fmtDate(dates[0])
+      : "from " + fmtDate(dates[0]) + " – " + fmtDate(dates[dates.length - 1]) + " (" + dates.length + " days)";
+  }
+
+  onId("bulkApplyBtn", "click", function(){
     var fromDate = document.getElementById("bulkApplyFromDate").value;
     var toDate = document.getElementById("bulkApplyToDate").value;
-    var type = document.getElementById("bulkApplyType").value;
-    var note = document.getElementById("bulkApplyNote").value.trim();
 
     if(!fromDate || !toDate){ showToast("Pick both a start and end date.", "error"); return; }
     if(toDate < fromDate){ showToast("The end date can't be before the start date.", "error"); return; }
-    if(!allProfiles.length){ showToast("No team members to apply this to yet.", "error"); return; }
 
     // Every calendar day in the range, inclusive — this covers the whole
     // team regardless of any one person's own working-day schedule, since
@@ -10341,109 +10351,149 @@ import { mountSky, isTight, paintSky, openSky, warmSky, train, words as skyWords
       showToast("That date range is too large to scan in one go — narrow it and try again.", "error");
       return;
     }
+    markCompanyDays(dates, document.getElementById("bulkApplyType").value,
+      document.getElementById("bulkApplyNote").value.trim(), teamPeople());
+  });
 
-    var totalEntries = dates.length * allProfiles.length;
+  // The form, a holiday's own Mark button and Add (for people who joined
+  // since) all come through here: the same checks, the same question.
+  async function markCompanyDays(dates, type, note, people){
+    if(companyDaysBusy) return;
+    if(!people.length){ showToast("No team members to apply this to yet.", "error"); return; }
+    var totalEntries = dates.length * people.length;
     if(totalEntries > BULK_APPLY_MAX_ENTRIES){
       showToast(
-        "That's " + dates.length + " days × " + allProfiles.length + " team members = " + totalEntries +
+        "That's " + dates.length + " days × " + people.length + " team members = " + totalEntries +
         " entries, over the " + BULK_APPLY_MAX_ENTRIES + " limit for one action. Narrow the date range and try again.",
         "error"
       );
       return;
     }
 
-    var btn = this;
-    btn.disabled = true;
-
-    // One query for every existing entry across the whole range. clock_in and
-    // clock_out come back too, so days that already hold real recorded hours can
-    // be identified — previously this action blanked them with no warning and no
-    // undo, destroying payroll-relevant data for the whole team in one click.
-    var existingByUserDate = {}, occupied = [];
+    var btn = document.getElementById("bulkApplyBtn");
+    companyDaysBusy = btn.disabled = true;
     try{
-      var res = await supabase.from("entries")
-        .select("id,user_id,date,clock_in,clock_out").in("date", dates);
-      if(res.error) throw res.error;
-      (res.data || []).forEach(function(row){
-        existingByUserDate[row.user_id + "|" + row.date] = row;
-        if(row.clock_in || row.clock_out) occupied.push(row);
-      });
-    }catch(err){
-      showToast("Couldn't check existing entries for that range: " + friendlyError(err), "error");
-      btn.disabled = false;
-      return;
-    }
-    btn.disabled = false;
-
-    var dateRangeLabel = dates.length === 1 ? fmtDate(dates[0]) : fmtDate(dates[0]) + " – " + fmtDate(dates[dates.length-1]);
-    var skipOccupied = true;
-    if(occupied.length){
-      var sample = occupied.slice(0, 3).map(function(r){ return fmtDate(r.date); });
-      var overwrite = await showConfirm(
-        occupied.length + " of these " + totalEntries + " entries already contain recorded hours" +
-        " (" + sample.join(", ") + (occupied.length > 3 ? " and " + (occupied.length-3) + " more" : "") + ")." +
-        "\n\nOverwriting them erases those clock-in and clock-out times permanently.",
-        {title:"Some days already have hours", danger:true,
-         confirmText:"Overwrite All " + totalEntries, cancelText:"Skip Those " + occupied.length}
-      );
-      skipOccupied = !overwrite;
-    }
-
-    var willWrite = totalEntries - (skipOccupied ? occupied.length : 0);
-    if(!willWrite){
-      showToast("Every day in that range already has recorded hours, so nothing was changed.", "info");
-      return;
-    }
-
-    // Said in the button's words: it is "Mark for Everyone" on screen, and
-    // the dialog used to ask to "Apply 14 entries".
-    var confirmed = await showConfirm(
-      typeLabel(type) + " for all " + allProfiles.length +
-      (allProfiles.length === 1 ? " person, " : " people, ") +
-      (dates.length === 1 ? "on " : "from ") + dateRangeLabel +
-      (dates.length === 1 ? "." : " (" + dates.length + " days).") +
-      (occupied.length && skipOccupied ? "\n\n" + occupied.length + " day(s) with recorded hours will be left untouched." : ""),
-      {title:"Mark for everyone?", confirmText:"Mark for Everyone"}
-    );
-    if(!confirmed) return;
-
-    btn.disabled = true;
-    btn.textContent = "Applying " + willWrite + " entries…";
-    beginBulkOperation();
-
-    var rows = [];
-    for(var d=0; d<dates.length; d++){
-      for(var i=0; i<allProfiles.length; i++){
-        var p = allProfiles[i];
-        var existing = existingByUserDate[p.id + "|" + dates[d]];
-        if(skipOccupied && existing && (existing.clock_in || existing.clock_out)) continue;
-        rows.push(entryToRow({date: dates[d], clockIn:"", clockOut:"", type: type, note: note}, p.id));
+      // Every existing entry across the whole range, in one query. Days that
+      // already hold real recorded hours have to be identified: this action
+      // once blanked them with no warning, destroying payroll-relevant data
+      // for the whole team in one click. The rest is kept for Undo.
+      var existing = {}, occupied = [], other = 0;
+      try{
+        var res = await supabase.from("entries").select("*").in("date", dates);
+        if(res.error) throw res.error;
+        (res.data || []).forEach(function(row){ existing[row.user_id + "|" + row.date] = row; });
+      }catch(err){
+        showToast("Couldn't check existing entries for that range: " + friendlyError(err), "error");
+        return;
       }
+      people.forEach(function(p){
+        dates.forEach(function(d){
+          var row = existing[p.id + "|" + d];
+          if(!row) return;
+          if(row.clock_in || row.clock_out) occupied.push(row);
+          else if(row.type !== type && row.type !== "regular") other++;
+        });
+      });
+
+      var skipOccupied = true;
+      if(occupied.length){
+        var sample = occupied.slice(0, 3).map(function(r){ return fmtDate(r.date); });
+        var overwrite = await showConfirm(
+          occupied.length + " of these " + totalEntries + " entries already contain recorded hours" +
+          " (" + sample.join(", ") + (occupied.length > 3 ? " and " + (occupied.length-3) + " more" : "") + ")." +
+          "\n\nOverwriting them erases those clock-in and clock-out times permanently.",
+          {title:"Some days already have hours", danger:true,
+           confirmText:"Overwrite All " + totalEntries, cancelText:"Skip Those " + occupied.length}
+        );
+        skipOccupied = !overwrite;
+      }
+
+      var rows = [], before = [];
+      dates.forEach(function(d){
+        people.forEach(function(p){
+          var had = existing[p.id + "|" + d];
+          if(skipOccupied && had && (had.clock_in || had.clock_out)) return;
+          if(had) before.push(had);
+          rows.push(entryToRow({date: d, clockIn:"", clockOut:"", type: type, note: note}, p.id));
+        });
+      });
+      if(!rows.length){
+        showToast("Every day in that range already has recorded hours, so nothing was changed.", "info");
+        return;
+      }
+
+      // Said in the button's words: it is "Mark for Everyone" on screen, and
+      // the dialog used to ask to "Apply 14 entries".
+      var some = people.length < teamPeople().length;
+      var kept = skipOccupied ? occupied.length : 0;
+      var confirmed = await showConfirm(
+        (note ? note + " (" + typeLabel(type) + ")" : typeLabel(type)) + " for " + (some ? "" : "all ") + peopleCount(people.length) + ", " + daysSaid(dates) + "." +
+        (other ? "\n\n" + (other === 1 ? "It replaces 1 other day already logged, such as leave."
+                                      : "It replaces " + other + " other days already logged, such as leave.") : "") +
+        (kept ? "\n\n" + (kept === 1 ? "1 day with recorded hours stays as it is."
+                                     : kept + " days with recorded hours stay as they are.") : ""),
+        some ? {title:"Add " + peopleCount(people.length) + "?", confirmText:"Add"}
+             : {title:"Mark for everyone?", confirmText:"Mark for Everyone"}
+      );
+      if(!confirmed) return;
+
+      btn.textContent = "Marking…";
+      beginBulkOperation();
+      var bulkErr = null, written = [];
+      try{ written = await sbBulkUpsertEntries(rows); }
+      catch(err){ bulkErr = err; }
+      endBulkOperation();
+      await companyDaysChanged();
+      if(bulkErr){ showToast("Couldn't mark those days: " + friendlyError(bulkErr), "error"); return; }
+      document.getElementById("bulkApplyNote").value = "";
+      showToast("Marked for " + peopleCount(people.length) + ".", "success", {actionText: "Undo", onAction: function(){
+        return changeCompanyDays(async function(){
+          // What the days held goes back first, so a connection that drops
+          // half way loses nobody's leave. Then the days that held nothing.
+          await sbBulkUpsertEntries(before.map(entryAsRow));
+          var had = {};
+          before.forEach(function(r){ had[r.user_id + "|" + r.date] = true; });
+          var fresh = written.filter(function(r){ return !had[r.user_id + "|" + r.date]; }).map(function(r){ return r.id; });
+          for(var i = 0; i < fresh.length; i += 100) await takeOffCompanyDays(dates, type, fresh.slice(i, i + 100));
+        }, "Undone.", "Couldn't undo that: ");
+      }});
+    }finally{
+      companyDaysBusy = btn.disabled = false;
+      btn.textContent = "Mark for Everyone";
     }
+  }
+  function entryAsRow(row){ return entryToRow(rowToEntry(row), row.user_id); }
 
-    var applied = 0, bulkErr = null;
-    try{ applied = await sbBulkUpsertEntries(rows); }
-    catch(err){ bulkErr = err; }
-
-    endBulkOperation();
-    btn.disabled = false;
-    btn.textContent = "Mark for Everyone";
-    document.getElementById("bulkApplyNote").value = "";
-
+  // Takes days off everyone who holds them, or only the entries in `ids`. A
+  // day with hours on it is somebody's work and is never touched. Answers
+  // with what was taken, which is what Undo puts back.
+  async function takeOffCompanyDays(dates, type, ids){
+    var q = supabase.from("entries").delete().in("date", dates).eq("type", type).is("clock_in", null).is("clock_out", null);
+    if(ids) q = q.in("id", ids);
+    var res = await q.select("*");
+    if(res.error) throw res.error;
+    return res.data || [];
+  }
+  // The record on screen, the Team tab, Who's Away and this page are all
+  // about the days that just changed.
+  async function companyDaysChanged(){
     await loadDataForViewedUser();
     if(document.querySelector('.tab-btn[data-tab="team"].active')) renderTeam();
-    // The menu's holiday count and Who's Away are about these days too.
-    renderCompanyDaysCount();
     loadWhosAway();
-    if(bulkErr){
-      showToast("Couldn't mark those days: " + friendlyError(bulkErr), "error");
-    } else {
-      showToast(
-        "Marked " + applied + " entries." +
-        (occupied.length && skipOccupied ? " " + occupied.length + " day(s) with recorded hours were left untouched." : ""),
-        "success");
-    }
-  });
+    await loadCompanyDays();
+  }
+  async function changeCompanyDays(work, done, failed, undo){
+    if(companyDaysBusy) return;
+    companyDaysBusy = true;
+    beginBulkOperation();
+    var err = null;
+    try{ await work(); }catch(e){ err = e; }
+    endBulkOperation();
+    await companyDaysChanged();
+    companyDaysBusy = false;
+    if(err) showToast(failed + friendlyError(err), "error");
+    else showToast(done, "success", undo && {actionText: "Undo", onAction: undo});
+  }
 
   // ---------- Profile photo (shared, Supabase Storage) ----------
   // One object per user at "<id>/avatar.jpg" in the private "avatars" bucket
@@ -14049,44 +14099,106 @@ import { mountSky, isTight, paintSky, openSky, warmSky, train, words as skyWords
   onId("auditFilterUntil", "change", resetAuditPaging);
   onId("auditFilterSearch", "input", resetAuditPaging);
 
-  // The public holidays marked from this year on, counted as distinct DATES,
-  // not rows: one company holiday writes one entry per person, so a row count
-  // would report nine people off on one day as nine days off. Said on the
-  // menu row as a count and in the section as the dates themselves, a line
-  // for each year, so the row's number can be checked before another one is
-  // marked. In December the row is about the coming year, the one to set up:
-  // it used to know this year only, so 2027's days, marked in December, were
-  // nowhere to be seen (2026-12-27). Bounded, because the honest answer for a
-  // small team is a handful and a runaway query here would be paid on every
-  // admin open.
-  async function renderCompanyDaysCount(){
-    var list = document.getElementById("companyDaysList");
+  // ---------- Company-Wide Days (Admin) ----------
+  // What is marked for the whole team, and which Saudi holidays nobody has
+  // marked yet, each with the button that deals with it (src/company-days.js
+  // works it out). It was a line of bare dates (2026-12-29): no names, no way
+  // to take a day back, and two people's own days listed as everyone's.
+  //
+  // The menu row counts the year's public holidays, as dates, not entries. In
+  // December it is about the coming year, the one to set up. A fixed holiday
+  // under a month away that nobody has marked takes the row over.
+  var companyList = null, companySeq = 0;
+  async function loadCompanyDays(drawAfter){
+    var seq = ++companySeq;
+    var now = new Date(), y = now.getFullYear() + (now.getMonth() === 11 ? 1 : 0), rows = [];
+    var ahead = document.getElementById("companyDaysList"), past = document.getElementById("companyDaysPast");
     try{
-      var now = new Date(), y = now.getFullYear() + (now.getMonth() === 11 ? 1 : 0);
-      var res = await supabase.from("entries").select("date")
-        .eq("type", "holiday").gte("date", now.getFullYear() + "-01-01")
-        .order("date").limit(2000);
-      if(res.error) throw res.error;
-      var days = {};
-      (res.data || []).forEach(function(r){ days[r.date] = 1; });
-      var byYear = groupBy(Object.keys(days).sort().map(function(d){ return {date: d}; }), yearKey);
-      var n = (byYear[y] || []).length;
-      setNavDesc("cnavDescBulk", n
-        ? n + (n === 1 ? " public holiday in " : " public holidays in ") + y
-        : "No public holidays in " + y + " yet");
-      if(list){
-        var years = Object.keys(byYear).sort();
-        list.hidden = !years.length;
-        list.innerHTML = years.map(function(k){
-          return '<span style="display:block;">' + escapeHtml("Public holidays in " + k + ": " +
-            byYear[k].map(function(e){ return fmtDateNoYear(e.date); }).join(", ") + ".") + '</span>';
-        }).join("");
+      for(var at = 0;; at += ENTRIES_PAGE_SIZE){
+        var res = await supabase.from("entries").select("user_id,date,type,note")
+          .in("type", COMPANY_TYPES).gte("date", now.getFullYear() + "-01-01")
+          .order("date").order("user_id").range(at, at + ENTRIES_PAGE_SIZE - 1);
+        if(res.error) throw res.error;
+        rows = rows.concat(res.data || []);
+        if((res.data || []).length < ENTRIES_PAGE_SIZE) break;
       }
+      if(drawAfter) await drawAfter;
     }catch(err){
+      if(seq !== companySeq) return;
       // A figure that could not be read must not read as zero.
       setNavDesc("cnavDescBulk", "Mark a holiday for the whole team at once");
-      if(list) list.hidden = true;
+      companyList = null;
+      past.hidden = true;
+      ahead.innerHTML = '<li class="day-row"><span class="away-empty">Couldn’t load these days. ' + escapeHtml(friendlyError(err)) + '</span></li>';
+      return;
     }
+    if(seq !== companySeq) return;
+    var days = companyDays(rows, teamPeople().map(function(p){ return p.id; }), teamSchedule || settings, todayStr());
+    companyList = days.ahead.concat(days.earlier);
+    ahead.innerHTML = days.ahead.map(companyDayRow).join("");
+    past.hidden = !days.earlier.length;
+    document.getElementById("companyDaysPastHead").textContent = "Earlier in " + now.getFullYear();
+    document.getElementById("companyDaysPastList").innerHTML = days.earlier.map(companyDayRow).join("");
+
+    var n = days.holidays.filter(function(d){ return yearKey(d) === String(y); }).length;
+    var due = days.ahead.find(function(i){ return i.kind === "day" && i.inDays <= 30; });
+    setNavDesc("cnavDescBulk", due ? due.title + " not marked yet"
+      : n ? n + (n === 1 ? " public holiday in " : " public holidays in ") + y
+      : "No public holidays in " + y + " yet", !!due);
+  }
+  function companyDayName(i){ return i.title || i.name || typeLabel(i.type); }
+  function companyDayRow(i){
+    var d = dateFromStr(i.from), all = teamPeople().length, marked = i.kind === "entry";
+    var at = companyList.indexOf(i), name = companyDayName(i), short = i.missing.length;
+    var btn = function(act, cls, text, label){
+      return '<button type="button" class="' + cls + '" data-day="' + at + '" data-act="' + act + '" aria-label="' + escapeHtml(label) + '">' + text + '</button>';
+    };
+    var bits = [i.from === i.to ? d.toLocaleDateString(APP_LOCALE, {weekday:"long"}) : fmtDateNoYear(i.from) + " – " + fmtDateNoYear(i.to)];
+    if(i.dates.length > 1) bits.push(i.dates.length + " days");
+    if(i.name && i.type !== "holiday") bits.push(typeLabel(i.type));
+    bits.push(!marked ? (i.kind === "eid" ? "Expected" : "Not marked yet") : short ? (all - short) + " of " + all + " people" : "Everyone");
+    return '<li class="day-row' + (marked ? "" : " is-open") + '">' +
+      '<span class="cu-date" aria-hidden="true"><span class="cu-month">' + escapeHtml(d.toLocaleDateString(APP_LOCALE, {month:"short"})) + '</span>' +
+        '<span class="cu-day">' + d.getDate() + '</span></span>' +
+      '<span class="cu-text"><span class="cu-title"' + (i.name ? ' dir="auto"' : "") + '>' + escapeHtml(name) + '</span>' +
+        '<span class="visually-hidden">' + escapeHtml(fmtDateNoYear(i.from)) + '</span>' +
+        '<span class="cu-sub">' + bits.map(function(b){ return '<span>' + escapeHtml(b) + '</span>'; }).join("") + '</span></span>' +
+      (i.kind === "day" ? btn("mark", "btn ghost small", "Mark", "Mark " + name) : "") +
+      (i.kind === "eid" ? btn("dates", "btn ghost small", "Set Dates", "Set Dates for " + name) : "") +
+      (marked && short && i.to >= todayStr() ? btn("add", "btn ghost small", "Add " + short + (short === 1 ? " Person" : " People"), "Add " + short + (short === 1 ? " Person" : " People") + " to " + name) : "") +
+      (marked ? btn("remove", "day-remove", '<svg width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4 7h16M9.5 7V4.8h5V7M6.5 7l.8 12.2h9.4L17.5 7M10.2 10.8v5M13.8 10.8v5"/></svg>', "Remove " + name) : "") +
+    '</li>';
+  }
+  onId("csec-admin-bulk", "click", function(ev){
+    var btn = ev.target.closest("[data-act]"), i = btn && companyList && companyList[btn.getAttribute("data-day")];
+    if(!i) return;
+    var act = btn.getAttribute("data-act");
+    if(act === "mark") markCompanyDays(i.dates, i.type, t(i.title), teamPeople());
+    else if(act === "add") markCompanyDays(i.dates, i.type, i.note, teamPeople().filter(function(p){ return i.missing.indexOf(p.id) !== -1; }));
+    else if(act === "remove") removeCompanyDay(i);
+    else {
+      // The moon sets an Eid's days, so the form opens on the expected one
+      // for the admin to say which they are.
+      document.getElementById("bulkApplyType").value = "holiday";
+      document.getElementById("bulkApplyNote").value = t(i.title);
+      var from = document.getElementById("bulkApplyFromDate"), to = document.getElementById("bulkApplyToDate");
+      from.value = to.value = to.min = i.from;
+      document.getElementById("companyDaysForm").scrollIntoView({behavior: window.matchMedia("(prefers-reduced-motion: reduce)").matches ? "auto" : "smooth", block: "nearest"});
+      from.focus({preventScroll: true});
+    }
+  });
+  async function removeCompanyDay(i){
+    if(companyDaysBusy) return;
+    var held = teamPeople().length - i.missing.length;
+    if(!await showConfirm(
+      "For " + (i.missing.length ? "" : "all ") + peopleCount(held) + ", " + daysSaid(i.dates) + ".",
+      {title: "Remove " + companyDayName(i) + "?", confirmText: "Remove", danger: true})) return;
+    var taken = [];
+    await changeCompanyDays(async function(){ taken = await takeOffCompanyDays(i.dates, i.type); },
+      "Removed " + companyDayName(i) + ".", "Couldn't remove that: ", function(){
+        return changeCompanyDays(function(){ return sbBulkUpsertEntries(taken.map(entryAsRow)); },
+          "Put back " + companyDayName(i) + ".", "Couldn't undo that: ");
+      });
   }
 
   // ---------- Who's Away (Admin) ----------
@@ -14394,6 +14506,7 @@ import { mountSky, isTight, paintSky, openSky, warmSky, train, words as skyWords
     // request now and waits for those two only before it draws.
     var ownersReady = loadAdminSettingsOwners();
     var peopleReady = loadAdminPeople(ownersReady);
+    var teamReady = loadAppSettings();
 
     var bulkFrom = document.getElementById("bulkApplyFromDate");
     var bulkTo = document.getElementById("bulkApplyToDate");
@@ -14407,10 +14520,10 @@ import { mountSky, isTight, paintSky, openSky, warmSky, train, words as skyWords
       loadLeaveCarry(Promise.all([ownersReady, peopleReady])).catch(function(){}),
       resetAuditPaging(),
       renderCrashLog(),
-      loadAppSettings(),
+      teamReady,
       renderNotifyHistory(),
       renderNotifyReach(),
-      renderCompanyDaysCount(),
+      loadCompanyDays(Promise.all([peopleReady, teamReady])).catch(function(){}),
       renderAdminHealth(Promise.all([ownersReady, peopleReady]))
     ]);
   }
