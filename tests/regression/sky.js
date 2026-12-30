@@ -53,10 +53,21 @@ const at = (time, opts) => boot(Object.assign({ meId: me.id }, opts, {
 }));
 const read = page => page.evaluate(() => {
   const txt = id => document.getElementById(id).textContent, seen = el => !!el.getClientRects().length;
-  return { hello: txt("headGreeting"), label: txt("skyLabel"), value: txt("liveClock"), sub: txt("skySub"), start: txt("skyStart"), end: txt("skyEnd"),
+  return { hello: txt("headGreeting"), label: txt("skyLabel"), value: txt("liveClock"), sub: txt("skySub"), beside: seen(document.getElementById("qcNow")) ? txt("skyNow") : "", start: txt("skyStart"), end: txt("skyEnd"),
     ends: seen(document.getElementById("skyStart")), date: txt("liveDate"), dateSeen: seen(document.getElementById("liveDate")),
     actions: seen(document.querySelector(".quick-clock-actions")), hour: document.documentElement.getAttribute("data-hour") };
 });
+
+// Three seconds of a clock: what it said, how wide it was, and where the small
+// one stands against the words. Watched inside the page, so none is missed.
+const ticks = (page, sel) => page.evaluate(sel => new Promise(done => {
+  const n = document.querySelector(sel), said = [], widths = new Set();
+  new MutationObserver(() => { said.push(n.textContent); widths.add(Math.round(n.getBoundingClientRect().width * 10) / 10); }).observe(n, { childList: true, characterData: true, subtree: true });
+  setTimeout(() => {
+    const box = s => document.querySelector(s).getBoundingClientRect(), w = box(".quick-clock-time"), c = box(".qc-now"), v = box("#liveClock"), s = box("#skySub");
+    done({ said, widths: [...widths], clear: c.right <= w.left, shown: c.left >= 0 && v.right <= innerWidth, level: c.width > 0 && c.bottom > v.top && c.bottom <= s.top + 1 });
+  }, 4300);
+}), sel);
 
 // The lowest contrast behind an element's text: hide the words, photograph
 // what is under them, and set each pixel against the colour the words have.
@@ -113,25 +124,25 @@ async function contrast(page, selectors){
 
   // ---- What it says ------------------------------------------------------------------
   {
-    const day = o => words(Object.assign({ own: true, phone: false, tight: false, loaded: true, state: "open", now: "1:20 PM", since: "7:30 AM", out: "", leave: "3:30 PM",
+    const day = o => words(Object.assign({ own: true, phone: false, tight: false, loaded: true, state: "open", now: "1:20:45 PM", since: "7:30 AM", out: "", leave: "3:30 PM",
       toGo: "2h 10m", hoursDone: false, share: .7, worked: "", status: "Not clocked in yet" }, o));
-    const say = w => [w.label, w.value, w.sub, w.start, w.end].join(" | ");
+    const say = w => [w.label, w.value, w.sub, w.start, w.end, w.now].join(" | ");
     const done = { state: "done", out: "4:00 PM", worked: "8h 30m", leave: "", toGo: "" }, none = { state: "none", since: "", leave: "", toGo: "" };
     const cases = [
-      ["computer, clocked in", {}, "Right now | 1:20 PM | 2h 10m to go | In 7:30 AM | Leave 3:30 PM"],
-      ["computer, no room for the ends of the path", { tight: true }, "Right now | 1:20 PM | Leave at 3:30 PM | In 7:30 AM | Leave 3:30 PM"],
-      ["computer, hours made", { hoursDone: true, toGo: "" }, "Right now | 1:20 PM | Your hours are done | In 7:30 AM | Hours done"],
-      ["computer, a day with no target", { leave: "", toGo: "" }, "Right now | 1:20 PM | In since 7:30 AM | In 7:30 AM | "],
-      ["computer, done", done, "Today | 8h 30m | Done for the day | In 7:30 AM | Out 4:00 PM"],
-      ["computer, not in", none, "Right now | 1:20 PM | Not clocked in yet |  | "],
-      ["phone, clocked in", { phone: true }, "Leave at | 3:30 PM | In since 7:30 AM | In 7:30 AM | Leave 3:30 PM"],
-      ["phone, hours made", { phone: true, hoursDone: true }, "Leave at | 3:30 PM | Hours done · in since 7:30 AM | In 7:30 AM | Hours done"],
-      ["phone, a day with no target", { phone: true, leave: "", toGo: "" }, "In since | 7:30 AM |  | In 7:30 AM | "],
-      ["phone, done", Object.assign({ phone: true }, done), "Today | 8h 30m | 7:30 AM to 4:00 PM | In 7:30 AM | Out 4:00 PM"],
-      ["phone, not in", Object.assign({ phone: true }, none), "Right now | 1:20 PM | Not clocked in yet |  | "],
-      ["somebody else, not in", Object.assign({ own: false }, none, { status: "Annual Leave" }), "Today | Annual Leave |  |  | "],
-      ["nothing loaded: the time, and no claim about the day", Object.assign({}, none, { loaded: false }), "Right now | 1:20 PM |  |  | "],
-      ["somebody else, nothing loaded", Object.assign({}, none, { own: false, loaded: false }), "Today | — |  |  | "]
+      ["computer, clocked in", {}, "Right now | 1:20:45 PM | 2h 10m to go | In 7:30 AM | Leave 3:30 PM | "],
+      ["computer, no room for the ends of the path", { tight: true }, "Right now | 1:20:45 PM | Leave at 3:30 PM | In 7:30 AM | Leave 3:30 PM | "],
+      ["computer, hours made", { hoursDone: true, toGo: "" }, "Right now | 1:20:45 PM | Your hours are done | In 7:30 AM | Hours done | "],
+      ["computer, a day with no target", { leave: "", toGo: "" }, "Right now | 1:20:45 PM | In since 7:30 AM | In 7:30 AM |  | "],
+      ["computer, done", done, "Today | 8h 30m | Done for the day | In 7:30 AM | Out 4:00 PM | 1:20:45 PM"],
+      ["computer, not in", none, "Right now | 1:20:45 PM | Not clocked in yet |  |  | "],
+      ["phone, clocked in", { phone: true }, "Leave at | 3:30 PM | In since 7:30 AM | In 7:30 AM | Leave 3:30 PM | 1:20:45 PM"],
+      ["phone, hours made", { phone: true, hoursDone: true }, "Leave at | 3:30 PM | Hours done · in since 7:30 AM | In 7:30 AM | Hours done | 1:20:45 PM"],
+      ["phone, a day with no target", { phone: true, leave: "", toGo: "" }, "In since | 7:30 AM |  | In 7:30 AM |  | 1:20:45 PM"],
+      ["phone, done", Object.assign({ phone: true }, done), "Today | 8h 30m | 7:30 AM to 4:00 PM | In 7:30 AM | Out 4:00 PM | 1:20:45 PM"],
+      ["phone, not in", Object.assign({ phone: true }, none), "Right now | 1:20:45 PM | Not clocked in yet |  |  | "],
+      ["somebody else, not in", Object.assign({ own: false }, none, { status: "Annual Leave" }), "Today | Annual Leave |  |  |  | "],
+      ["nothing loaded: the time, and no claim about the day", Object.assign({}, none, { loaded: false }), "Right now | 1:20:45 PM |  |  |  | "],
+      ["somebody else, nothing loaded", Object.assign({}, none, { own: false, loaded: false }), "Today | — |  |  |  | "]
     ];
     for(const [name, o, want] of cases) ok(say(day(o)) === want, name, say(day(o)));
   }
@@ -142,8 +153,10 @@ async function contrast(page, selectors){
     const p = h.page;
     try {
       const w = await read(p);
-      ok(w.hello === "Good afternoon, Rana" && w.label === "Right now" && w.value === "1:20 PM" && w.sub === "2h 10m to go", "the greeting, the time and what is left", JSON.stringify(w));
+      ok(w.hello === "Good afternoon, Rana" && w.label === "Right now" && /^1:20:\d\d PM$/.test(w.value) && !w.beside && w.sub === "2h 10m to go", "the greeting, the time and what is left", JSON.stringify(w));
       ok(w.ends && w.start === "In 7:30 AM" && w.end === "Leave 3:30 PM" && w.dateSeen && !/\d{4}/.test(w.date), "the two ends of the day, and the date", JSON.stringify(w));
+      const tick = await ticks(p, "#liveClock");
+      ok(tick.said.length >= 3 && tick.widths.length === 1, "the time runs second by second, and stands still as it does", JSON.stringify(tick));
       await settle(p, 3000);
       // The sun glides a step a frame, and a busy machine draws few of them.
       const sunAt = () => p.evaluate(() => document.querySelector(".sky-sun").getAttribute("transform"));
@@ -184,14 +197,14 @@ async function contrast(page, selectors){
       await p.selectOption("#viewerSelect", omar.id);
       await settle(p, 1600);
       const o = await read(p);
-      ok(o.hello === "Omar Aziz" && o.label === "Leave at" && o.value === "4:00 PM" && o.sub === "In since 8:00 AM", "over Omar's record it is headed Omar and tells Omar's day", JSON.stringify(o));
+      ok(o.hello === "Omar Aziz" && o.label === "Leave at" && o.value === "4:00 PM" && o.sub === "In since 8:00 AM" && !o.beside, "over Omar's record it is headed Omar and tells Omar's day", JSON.stringify(o));
       ok(await p.evaluate(() => document.getElementById("qcClockBtn").disabled), "and the clock button is off");
       ok(h.errors.length === 0, "computer: no script errors", h.errors.join(" | "));
     } finally { await h.close(); }
   }
 
   // ---- Every hour, every width: the words can be read ------------------------------------
-  const TEXT = [".head-title", ".head-date", ".qc-label", ".qc-time", ".quick-clock-time .qc-date", ".sky-end"];
+  const TEXT = [".head-title", ".head-date", ".qc-label", ".qc-time", ".quick-clock-time .qc-date", ".qc-now-time", ".sky-end"];
   for(const [time, hour, entries] of [["06:20", "dawn", NONE], ["11:00", "day", OPEN], ["17:20", "sunset", DONE], ["21:00", "night", DONE], ["14:00", "sunset", [row("t", me, today, "05:30:00", "13:45:00")]]]){
     for(const [name, viewport, lang] of [["1440", { width: 1440, height: 900 }], ["1000", { width: 1000, height: 800 }], ["phone", PHONE, "ar"], ["phone, on its side", { width: 740, height: 360 }]]){
       const h = await at(time, { viewport, seed: seed(entries), beforeLoad: ({ page }) => lang && page.addInitScript(l => localStorage.setItem("attendance.language", l), lang) });
@@ -219,6 +232,10 @@ async function contrast(page, selectors){
       const w = await read(p);
       ok(w.label === "Leave at" && w.value === "3:30 PM" && w.sub === "In since 7:30 AM" && !w.ends && !w.dateSeen, "a phone says when you can leave", JSON.stringify(w));
       ok(!w.actions, "and leaves the clock to the round button in the bar");
+      const tick = await ticks(p, "#skyNow");
+      ok(tick.said.length >= 3 && tick.said.every(t => /^1:2\d:\d\d PM$/.test(t)), "with the time running beside it, second by second", JSON.stringify(tick));
+      ok(tick.widths.length === 1, "and standing still as the figures change", JSON.stringify(tick));
+      ok(tick.clear && tick.shown && tick.level, "the time now on the left, when to leave on the right, on one line", JSON.stringify(tick));
       const s = await p.evaluate(() => ({ sky: document.querySelector(".head-panel").getBoundingClientRect().toJSON(), cards: document.querySelector(".stats-row").getBoundingClientRect().top,
         // Refresh is a pull on a phone; its button is 1px, for a screen reader.
         small: [...document.querySelectorAll(".head-action")].filter(b => b.getClientRects().length).map(b => b.getBoundingClientRect()).filter(b => b.width > 1 && (b.width < 44 || b.height < 44)).length,
@@ -230,10 +247,15 @@ async function contrast(page, selectors){
     } finally { await h.close(); }
   }
   for(const width of [320, 360]){
-    const h = await at("13:20", { viewport: { width, height: 640 }, seed: seed(OPEN) });
+    // Late, with the hours made: the longest line under the figure.
+    const h = await at("22:48", { viewport: { width, height: 640 }, seed: seed([row("t", me, today, "12:40:00", null), row("y", me, before(), "07:30:00", "15:30:00")]) });
     try {
       const s = await h.page.evaluate(() => { const t = document.querySelector(".head-title").getBoundingClientRect(), r = document.querySelector(".head-right").getBoundingClientRect();
         return { clear: t.right <= r.left, side: document.documentElement.scrollWidth - innerWidth, word: document.querySelector(".hello").scrollWidth <= document.querySelector(".head-words").clientWidth + 1 }; });
+      const foot = await h.page.evaluate(() => { const b = q => document.querySelector(q).getBoundingClientRect(), r = document.createRange(); r.selectNodeContents(document.getElementById("skySub"));
+        const sub = r.getBoundingClientRect(), now = b(".qc-now"), fig = document.createRange(); fig.selectNodeContents(document.getElementById("liveClock")); const f = fig.getBoundingClientRect();
+        return { says: document.getElementById("skySub").textContent, one: r.getClientRects().length === 1 && sub.height < 24, in: sub.left >= 15 && sub.right <= innerWidth - 15 && f.right <= innerWidth - 15 && now.left >= 15, apart: now.right <= f.left, under: now.bottom <= sub.top + 1, dot: b(".sky-dot").bottom <= b("#skyLabel").top }; });
+      ok(/^Hours done/.test(foot.says) && foot.one && foot.in && foot.apart && foot.under && foot.dot, `${width}px: the figure, the clock and the line under them all fit, clear of the sun's path`, JSON.stringify(foot));
       ok(s.clear && s.side <= 0 && s.word, `${width}px: the greeting and an administrator's four buttons fit side by side`, JSON.stringify(s));
     } finally { await h.close(); }
   }
@@ -266,7 +288,7 @@ async function contrast(page, selectors){
     try {
       await settle(h.page, 1500);
       const w = await read(h.page);
-      ok(w.value === "9:10 AM" && w.sub === "", "a record that did not load: the time, and no claim that you are not in", JSON.stringify(w));
+      ok(/^9:10:\d\d AM$/.test(w.value) && !w.beside && w.sub === "", "a record that did not load: the time, and no claim that you are not in", JSON.stringify(w));
     } finally { await h.close(); }
   }
 

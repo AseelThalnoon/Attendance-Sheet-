@@ -1028,7 +1028,13 @@ is its look.
   ("4h 3m to go"), with "In 7:23 AM" and "Leave 3:23 PM" at the ends of the
   path; where those do not fit, "Leave at 3:23 PM" takes the line. On a phone:
   "Leave at", the time, and when you came in, as the Today line did. Over
-  someone else's record: their name, and their day. No seconds, no year.
+  someone else's record: their name, and their day. No year.
+- **The time runs, with its seconds** (2026-12-30, owner: people missed them;
+  this replaced "No seconds"). Where the large figure is something else ("Leave
+  at" on a phone, the day's hours once it is done) a smaller "Right now" clock
+  stands beside it: on the left on a phone, with "Leave at" on the right (the
+  owner's order; Arabic mirrors it). Only the running clock has seconds: every
+  recorded time is to the minute.
 - **On a phone it is the whole top of the screen**, about 300px, with no clock
   button of its own: the round button in the bottom bar is always in reach. On
   the first day its button steps aside for the card's.

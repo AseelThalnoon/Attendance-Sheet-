@@ -26,13 +26,16 @@ var LINE = { wide: .665, tall: .47 };      // where the metro line leaves the st
 
 // ---------- What it says ----------
 // day: { own, phone, tight, loaded, state: "none"|"open"|"done", now, since, out,
-//        leave, toGo, hoursDone, worked, status }, times already written out.
+//        leave, toGo, hoursDone, worked, status }, times already written out;
+//        now has its seconds.
 // On a computer the sky is a clock and says how long is left, with the time
 // you can leave at the end of the sun's path; where there is no room for that,
 // the words say it instead. On a phone, and over somebody else's record, it is
-// the day at a glance.
+// the day at a glance. Where the large figure is something other than the
+// time, w.now is the running clock that stands beside it (owner, 2026-12-30:
+// people missed the seconds). Not over somebody else's record.
 export function words(day){
-  var w = { label: t("Right now"), value: day.now, sub: "", start: "", end: "" };
+  var w = { label: t("Right now"), value: day.now, sub: "", start: "", end: "", now: "" };
   if(!day.loaded){
     if(!day.own) w.label = t("Today"), w.value = "—";
     return w;
@@ -61,6 +64,7 @@ export function words(day){
     w.label = t("Today");
     w.value = day.status;
   }
+  if(day.own && w.value !== day.now) w.now = day.now;
   return w;
 }
 
@@ -101,7 +105,7 @@ export function mountSky(head){
   // change size with what they say.
   if(window.ResizeObserver){
     var watch = new ResizeObserver(function(){ layout(); });
-    [head, head.querySelector(".quick-clock-time"), head.querySelector(".quick-clock-actions")].forEach(function(n){ if(n) watch.observe(n); });
+    [head, head.querySelector(".quick-clock-time"), head.querySelector(".qc-now"), head.querySelector(".quick-clock-actions")].forEach(function(n){ if(n) watch.observe(n); });
   } else window.addEventListener("resize", layout);
   layout();
 }
@@ -164,7 +168,7 @@ function layout(){
   var head = panel.querySelector(".head-inner").getBoundingClientRect().bottom - b.top;
   var y = h * (tall ? .632 : .843), x0 = 34, x1 = w - (tall ? 34 : 40), room = true;
   if(!tall){
-    x0 = Math.max(w * .43, far(".quick-clock-time") + 28, far(".quick-clock-actions") + 28);
+    x0 = Math.max(w * .43, far(".quick-clock-time") + 28, far(".qc-now") + 28, far(".quick-clock-actions") + 28);
     if(x1 - x0 < 260){ room = false; x0 = Math.max(34, x1 - 260); }
   }
   if(!geo || geo.w !== w || geo.h !== h) sun = null;

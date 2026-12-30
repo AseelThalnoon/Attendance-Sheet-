@@ -3150,6 +3150,30 @@
     color:#fff; font-variant-numeric:tabular-nums;
   }
   .qc-date{font-size:14px; color:rgba(255,255,255,.94); min-height:1.4em;}
+  /* The running clock, where the large figure is not the time: after the words
+     on a computer, before them on a phone (owner, 2026-12-30: right now on the
+     left, leave at on the right). */
+  .qc-now{display:flex; flex-direction:column; gap:2px;}
+  .qc-now[hidden]{display:none;}
+  @media (min-width:761px){ .quick-clock-time{order:-2;} .qc-now{order:-1;} }
+  .qc-now-time{
+    font-family:var(--font-num); font-weight:700; font-size:22px; line-height:1.3; color:#fff;
+    font-variant-numeric:tabular-nums; white-space:nowrap;
+  }
+  /* With the tall picture the foot is shaded from side to side, so the words
+     take the far end, with the clock on the large figure's line. The line under them has the
+     whole width: on a small phone it would otherwise wrap, and lift the words
+     into the sun's path. */
+  @media (min-height:501px){
+    @container (max-width:560px){
+      .quick-clock{column-gap:14px;}
+      .quick-clock-time{flex:1 1 0;}
+      .qc-now:not([hidden]) + .quick-clock-time{align-items:flex-end;}
+      .quick-clock-time .qc-date{white-space:nowrap;}
+      .qc-now{margin-bottom:24px;}
+      .qc-now-time{font-size:20px; line-height:1.2;}
+    }
+  }
   .quick-clock-actions{display:flex; gap:10px; flex-wrap:wrap; position:relative;}
   .qc-btn{display:inline-flex; align-items:center; gap:8px;}
   .quick-clock .btn.qc-btn{
@@ -8034,7 +8058,11 @@
   <section class="quick-clock">
     <!-- Written once a second by paintDay() in app.js, from words() in
          src/sky.js: the time and what is left of the day on a computer, when
-         you can leave on a phone. -->
+         you can leave on a phone, with the running clock beside it. -->
+    <div class="qc-now" id="qcNow" hidden>
+      <span class="qc-label">Right now</span>
+      <span class="qc-now-time" id="skyNow"></span>
+    </div>
     <div class="quick-clock-time">
       <span class="qc-label" id="skyLabel">Right now</span>
       <span class="qc-time" id="liveClock">—</span>
@@ -10069,7 +10097,7 @@
      `node tools/stamp-release.mjs` moves it here and in sw.js together, a test
      fails until that has been run, and the published copy gets a label of its
      own from the build. -->
-<script type="module" src="app.js?v=v89"></script>
+<script type="module" src="app.js?v=v90"></script>
 <!-- The rest of what app.js imports, asked for with it instead of after it.
      First visit, 4G at 4x CPU throttle (2026-12-29): the last script lands at
      about 1240ms rather than 1450ms and first paint does not move. The same
