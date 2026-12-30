@@ -34,7 +34,7 @@ var SCENES = {
     ground: { wide: .921, tall: .697 }, line: { wide: .4, tall: -.12 }, water: true }
 };
 export var SCENE_IDS = Object.keys(SCENES);
-var place = "kafd", lastShape = "";
+var place = "jeddah", lastShape = "";
 
 // ---------- What it says ----------
 // day: { own, phone, tight, loaded, state: "none"|"open"|"done", now, since, out,

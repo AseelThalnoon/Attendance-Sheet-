@@ -3290,7 +3290,7 @@ import { mountSky, setScene, SCENE_IDS, isTight, paintSky, openSky, warmSky, tra
   try{ systemDark = window.matchMedia("(prefers-color-scheme: dark)"); }catch(e){}
 
   function readAppearance(){
-    var out = {palette:"atrium", mode:"system", sky:"kafd"};
+    var out = {palette:"atrium", mode:"system", sky:"jeddah"};
     // theme-boot.js already resolved and applied this before first paint; read
     // its answer back off the DOM rather than re-parsing storage, so there is
     // one place that decides and this one cannot disagree with what is on

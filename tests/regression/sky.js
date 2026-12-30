@@ -309,40 +309,40 @@ async function contrast(page, selectors){
     try {
       await p.waitForFunction(() => document.querySelector(".sky-land.is-on"));
       let s = await look();
-      ok(s.on === `kafd-${kind}-day.webp` && s.scene === "kafd" && s.tile === "kafd", `${name}: Riyadh until somebody chooses`, JSON.stringify(s));
+      ok(s.on === `jeddah-${kind}-day.webp` && s.scene === "jeddah" && s.tile === "jeddah", `${name}: Jeddah until somebody chooses`, JSON.stringify(s));
       await open();
       await p.locator("#viewGrid").scrollIntoViewIfNeeded();
       await p.waitForFunction(() => [...document.querySelectorAll(".view-mini")].every(i => i.complete && i.naturalWidth), null, { timeout: 8000 }).catch(() => {});
       const t = await p.evaluate(() => [...document.querySelectorAll("#viewGrid [data-view]")].map(b => ({ pic: b.querySelector("img").naturalWidth > 0, w: b.offsetWidth, h: b.offsetHeight, in: b.getBoundingClientRect().right <= innerWidth })));
       ok(t.length === 2 && t.every(x => x.pic && x.h >= 44 && x.in), `${name}: Appearance shows both places, each with its picture`, JSON.stringify(t));
-      await p.click('#viewGrid [data-view="jeddah"]');
+      await p.click('#viewGrid [data-view="kafd"]');
       s = await look();
-      ok(s.tile === "jeddah" && s.stops === 1 && s.saved.sky === "jeddah" && s.saved.palette === "atrium" && s.root === "jeddah", `${name}: Jeddah is chosen, and kept on this device`, JSON.stringify(s));
+      ok(s.tile === "kafd" && s.stops === 1 && s.saved.sky === "kafd" && s.saved.palette === "atrium" && s.root === "kafd", `${name}: Riyadh is chosen, and kept on this device`, JSON.stringify(s));
       await p.waitForFunction(() => document.querySelector(".sky-land.is-on"), null, { timeout: 8000 }).catch(() => {});
       await goTab(p, "overview");
       s = await look();
-      ok(s.on === `jeddah-${kind}-day.webp` && s.scene === "jeddah", `${name}: and is the view on the way back to the Overview`, JSON.stringify(s));
-      await p.waitForFunction(k => ["dawn", "sunset", "night"].every(x => performance.getEntriesByType("resource").some(r => r.name.endsWith(`jeddah-${k}-${x}.webp`))), kind, { timeout: 12000 }).catch(() => {});
-      ok(await p.evaluate(k => ["dawn", "sunset", "night"].every(x => performance.getEntriesByType("resource").some(r => r.name.endsWith(`jeddah-${k}-${x}.webp`))), kind), `${name}: the rest of its day is fetched too`);
+      ok(s.on === `kafd-${kind}-day.webp` && s.scene === "kafd", `${name}: and is the view on the way back to the Overview`, JSON.stringify(s));
+      await p.waitForFunction(k => ["dawn", "sunset", "night"].every(x => performance.getEntriesByType("resource").some(r => r.name.endsWith(`kafd-${k}-${x}.webp`))), kind, { timeout: 12000 }).catch(() => {});
+      ok(await p.evaluate(k => ["dawn", "sunset", "night"].every(x => performance.getEntriesByType("resource").some(r => r.name.endsWith(`kafd-${k}-${x}.webp`))), kind), `${name}: the rest of its day is fetched too`);
       await open();
       await p.click('#paletteGrid [data-palette="slate"]'); await settle(p, 500);
       await p.click('#modeSeg [data-mode="dark"]'); await settle(p, 500);
       s = await look();
-      ok(s.saved.sky === "jeddah" && s.saved.palette === "slate" && s.saved.mode === "dark", `${name}: a new palette and mode leave the view as it was`, JSON.stringify(s.saved));
+      ok(s.saved.sky === "kafd" && s.saved.palette === "slate" && s.saved.mode === "dark", `${name}: a new palette and mode leave the view as it was`, JSON.stringify(s.saved));
       await p.reload();
       await p.waitForFunction(() => document.querySelector(".sky-land.is-on"), null, { timeout: 20000 });
       const asked = await p.evaluate(() => performance.getEntriesByType("resource").map(r => r.name.split("/").pop()).filter(n => /^(kafd|jeddah)-/.test(n)));
-      ok(asked.length && asked.every(n => n.startsWith("jeddah-")), `${name}: opened again it is Jeddah from the start, and Riyadh is not fetched`, asked.join(" "));
+      ok(asked.length && asked.every(n => n.startsWith("kafd-")), `${name}: opened again it is Riyadh from the start, and Jeddah is not fetched`, asked.join(" "));
       await open();
-      await p.focus('#viewGrid [data-view="jeddah"]'); await p.keyboard.press("ArrowLeft");
+      await p.focus('#viewGrid [data-view="kafd"]'); await p.keyboard.press("ArrowRight");
       s = await look();
-      ok(s.tile === "kafd" && await p.evaluate(() => document.activeElement.getAttribute("data-view")) === "kafd", `${name}: the arrow keys choose too`, JSON.stringify(s));
+      ok(s.tile === "jeddah" && await p.evaluate(() => document.activeElement.getAttribute("data-view")) === "jeddah", `${name}: the arrow keys choose too`, JSON.stringify(s));
       ok(h.errors.length === 0, `${name}, choosing: no script errors`, h.errors.join(" | "));
     } finally { await h.close(); }
   }
   {
     const h = await at("13:20", { viewport: PHONE, seed: seed(OPEN), beforeLoad: from("atlantis") });
-    try { ok(await h.page.evaluate(() => document.querySelector(".sky").getAttribute("data-scene")) === "kafd", "a view this release does not have falls back to Riyadh"); } finally { await h.close(); }
+    try { ok(await h.page.evaluate(() => document.querySelector(".sky").getAttribute("data-scene")) === "jeddah", "a view this release does not have falls back to Jeddah"); } finally { await h.close(); }
   }
 
   // ---- No picture ever comes ----------------------------------------------------------------------
@@ -378,7 +378,7 @@ async function contrast(page, selectors){
   // Signed in afresh once the day is done: midday's picture is asked for before
   // the record is in, then sunset's, and either can come first.
   for(const late of ["day", "sunset"]){
-    const h = await at("13:20", { viewport: PHONE, seed: seed(DONE), beforeLoad: ({ page }) => page.route("**/scene/kafd-*", async r => {
+    const h = await at("13:20", { viewport: PHONE, seed: seed(DONE), beforeLoad: ({ page }) => page.route("**/scene/jeddah-*", async r => {
       if(r.request().url().includes("-" + late + ".")) await new Promise(f => setTimeout(f, 1200));
       await r.continue().catch(() => {});
     }) });
@@ -386,7 +386,7 @@ async function contrast(page, selectors){
       await h.page.waitForFunction(() => { const all = [...document.querySelectorAll(".sky-lands > img")]; return all.length === 2 && all.every(i => i.complete && i.naturalWidth); }, null, { timeout: 20000 });
       await settle(h.page, 1500);
       const on = await h.page.evaluate(() => [...document.querySelectorAll(".sky-land.is-on")].map(i => i.src.split("/").pop()).join(" "));
-      ok(on === "kafd-tall-sunset.webp", `a day already done ends at sunset when the ${late} picture comes last`, on);
+      ok(on === "jeddah-tall-sunset.webp", `a day already done ends at sunset when the ${late} picture comes last`, on);
     } finally { await h.close(); }
   }
 
@@ -403,7 +403,7 @@ async function contrast(page, selectors){
       .observe(document.body, { childList: true, subtree: true }));
   });
   {
-    const h = await at("08:10", { viewport: { width: 1280, height: 800 }, seed: seed(NONE), beforeLoad: watch });
+    const h = await at("08:10", { viewport: { width: 1280, height: 800 }, seed: seed(NONE), beforeLoad: async ctx => { await from("kafd")(ctx); await watch(ctx); } });
     const p = h.page;
     try {
       await p.waitForFunction(() => window.__seen.rises === 1);

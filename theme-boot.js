@@ -50,7 +50,7 @@
 
   var palette = "atrium";
   var mode = "system";
-  var sky = "kafd";
+  var sky = "jeddah";
 
   // localStorage throws rather than returning null in a few real situations —
   // Safari's private mode historically, and any browser set to block site
