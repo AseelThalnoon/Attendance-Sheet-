@@ -19,22 +19,26 @@ import { t } from "./i18n.js";
 export var PARTS = ["dawn", "day", "sunset", "night"];
 var DIR = "scene/";
 var SOFT = "cubic-bezier(.22,1,.36,1)";
-// The places. cuts: where one building ends and the next begins, as shares of
+// The places. pics: what its pictures' names begin with; a picture that changes
+// needs a new name, since devices keep the ones they have (sw.js). cuts: where one building ends and the next begins, as shares of
 // a picture's width; the opening raises one slot at a time. ground: how far
 // down the picture they stand. line: where what moves sets off from, the metro
 // at its station in Riyadh and a boat on the water in Jeddah.
 var SCENES = {
   kafd: {
+    pics: "kafd",
     cuts: { wide: [.3, .42, .5, .538, .571, .596, .62, .632, .662, .701, .729, .746, .776, .787, .816, .858, .899, .949, 1],
             tall: [0, .11, .22, .285, .345, .39, .413, .472, .55, .63, .692, .722, .78, .812, .865, .9, 1] },
     ground: { wide: .872, tall: .652 }, line: { wide: .665, tall: .47 } },
   jeddah: {
-    cuts: { wide: [.3, .356, .392, .439, .479, .525, .564, .61, .643, .678, .709, .766, .846, .902, .96, 1],
-            tall: [0, .045, .127, .204, .283, .353, .419, .478, .6, .759, .868, 1] },
-    ground: { wide: .921, tall: .697 }, line: { wide: .4, tall: -.12 }, water: true }
+    pics: "jeddah-v2",
+    cuts: { wide: [.3, .356, .392, .439, .479, .525, .564, .61, .643, .678, .712, .764, .862, .925, 1],
+            tall: [0, .045, .125, .204, .281, .353, .418, .482, .583, .757, .876, 1] },
+    ground: { wide: .868, tall: .694 }, line: { wide: .6, tall: -.12 }, water: true }
 };
 export var SCENE_IDS = Object.keys(SCENES);
 var place = "jeddah", lastShape = "";
+export function pictureName(id, kind, p){ return SCENES[id].pics + "-" + kind + "-" + p; }
 
 // ---------- What it says ----------
 // day: { own, phone, tight, loaded, state: "none"|"open"|"done", now, since, out,
@@ -105,7 +109,7 @@ export function mountSky(head){
   for(var i = 0; i < 60; i++) stars += '<circle class="sky-star" cx="' + (rnd() * 100).toFixed(2) + '%" cy="' + (4 + rnd() * 48).toFixed(2) + '%" r="' + (.35 + rnd() * .55).toFixed(2) + '"/>';
   sky.innerHTML = PARTS.map(function(p){ return '<i class="sky-air is-' + p + '"></i>'; }).join("") +
     '<div class="sky-clouds"></div>' +
-    '<svg class="sky-draw"><defs><radialGradient id="skyGlow"><stop class="g0" offset="0"/><stop class="g1" offset=".12"/><stop class="g2" offset=".42"/><stop class="g3" offset="1"/></radialGradient></defs>' +
+    '<svg class="sky-draw is-far"><defs><radialGradient id="skyGlow"><stop class="g0" offset="0"/><stop class="g1" offset=".12"/><stop class="g2" offset=".42"/><stop class="g3" offset="1"/></radialGradient></defs>' +
     '<g>' + stars + '</g><path class="sky-path"/><path class="sky-path is-done"/>' +
     '<g class="sky-sun"><circle r="120" fill="url(#skyGlow)"/><circle class="sky-disc" r="13"/><path class="sky-moon" d="M0-9A9 9 0 0 1 0 9 10.5 10.5 0 0 0 0-9z" transform="rotate(-28)"/></g></svg>' +
     '<div class="sky-lands"><div class="sky-line"><b class="sky-train"></b></div></div><div class="sky-veil"></div>' +
@@ -139,7 +143,7 @@ function picture(name, cls, into){
 // it is ready, so there is never a gap between two.
 function show(){
   if(!geo) return null;
-  var p = part(), img = picture(place + "-" + lastShape + "-" + p, "sky-land", lands);
+  var p = part(), img = picture(pictureName(place, lastShape, p), "sky-land", lands);
   if(p !== "night"){
     var c = picture("cloud-" + p, "sky-cloud", el.clouds);
     c.setAttribute("data-part", p);
@@ -173,7 +177,7 @@ export function setScene(name){
   if(geo && visible()){ show(); return; }
   if(shown) shown.classList.remove("is-on");
   shown = null;
-  if(lastShape) bring(picture(name + "-" + lastShape + "-" + part(), "sky-land", lands));
+  if(lastShape) bring(picture(pictureName(name, lastShape, part()), "sky-land", lands));
 }
 
 // ---------- The sun ----------
@@ -277,8 +281,8 @@ function rise(img){
     if(dark) tower.animate([{ filter: "brightness(.42)" }, { filter: "brightness(.42)", offset: .55 }, { filter: "none" }], { duration: 1500, delay: delay, fill: "backwards" });
     last = delay + (dark ? 1500 : 1000);
   });
-  // The lagoon has the whole view in it: it comes as the buildings do.
-  if(SCENES[place].water) img.animate([{ opacity: 0 }, { opacity: 0, offset: .3 }, { opacity: 1 }], { duration: last });
+  // The lagoon has the whole view in it: it comes in as the first houses do.
+  if(SCENES[place].water) img.animate([{ opacity: 0 }, { opacity: 1 }], { duration: last / 2, easing: "ease-out" });
   lands.insertBefore(box, rail.parentNode);
   setTimeout(function(){
     if(my !== opening) return;
@@ -314,13 +318,16 @@ export function openSky(){
 }
 // The metro: out of the station when the app opens and when you clock out,
 // into it when you clock in. In Jeddah a boat sails out and home the same way,
-// slower, and turned to face where it is going.
+// slower, rocking a little, and turned to face where it is going.
 export function train(home){
   if(!visible() || still() || document.hidden || !rail.animate) return;
-  var w = lands.offsetWidth, boat = !!SCENES[place].water, a = SCENES[place].line[shape()] * w, b = w * 1.02, turn = boat && home ? " scaleX(-1)" : "";
-  rail.getAnimations().forEach(function(x){ x.cancel(); });
-  rail.animate([{ transform: "translateX(" + (home ? b : a) + "px)" + turn, opacity: 1 }, { transform: "translateX(" + (home ? a : b) + "px)" + turn, opacity: 1 }],
-    { duration: (shape() === "tall" ? 5200 : 6400) * (boat ? 1.8 : 1), easing: boat ? "cubic-bezier(.4,.1,.6,.9)" : home ? "cubic-bezier(.2,.6,.4,1)" : "cubic-bezier(.6,0,.8,.4)" });
+  var w = lands.offsetWidth, boat = !!SCENES[place].water, a = SCENES[place].line[shape()] * w, b = w * 1.02, steps = boat ? 28 : 1, way = [];
+  for(var i = 0; i <= steps; i++){
+    var t = i / steps, x = home ? b + (a - b) * t : a + (b - a) * t;
+    way.push({ transform: "translateX(" + x.toFixed(1) + "px)" + (boat ? " scaleX(" + (home ? -1 : 1) + ") rotate(" + (1.4 * Math.sin(t * 7 * Math.PI)).toFixed(2) + "deg)" : ""), opacity: 1 });
+  }
+  rail.getAnimations().forEach(function(m){ m.cancel(); });
+  rail.animate(way, { duration: (shape() === "tall" ? 5200 : 6400) * (boat ? 1.9 : 1), easing: boat ? "cubic-bezier(.4,.1,.6,.9)" : home ? "cubic-bezier(.2,.6,.4,1)" : "cubic-bezier(.6,0,.8,.4)" });
 }
 
 // The rest of the day's pictures, fetched one at a time once the app is idle,
@@ -328,7 +335,7 @@ export function train(home){
 // without a connection. Not on a connection set to save data.
 export function warmSky(){
   if(!lastShape || (navigator.connection && navigator.connection.saveData)) return;
-  var names = PARTS.map(function(p){ return place + "-" + lastShape + "-" + p; }).concat(PARTS.slice(0, 3).map(function(p){ return "cloud-" + p; }));
+  var names = PARTS.map(function(p){ return pictureName(place, lastShape, p); }).concat(PARTS.slice(0, 3).map(function(p){ return "cloud-" + p; }));
   names = names.filter(function(n){ return !made[n]; });
   // As pictures, not with fetch(): Safari logs a fetch cut off by leaving the
   // page as a fault, and then the next one, and the next. One that does not

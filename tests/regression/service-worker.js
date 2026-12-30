@@ -236,6 +236,14 @@ function makeWorker(){
     await w.lifecycle("activate");
     w.setNetwork(offline);
     eq(await w.fetchEvent("./scene/kafd-wide-day.webp"), "B /app/scene/kafd-wide-day.webp", "through an update, and without a connection");
+
+    // A picture that was drawn again has a new name; the old one is let go.
+    const pics = w.cacheFor("attendance-ledger-scene");
+    w.setNetwork(release("B"));
+    for(const n of ["jeddah-wide-day", "jeddah-tall-night", "view-jeddah", "jeddah-v2-wide-day"]) await w.fetchEvent("./scene/" + n + ".webp");
+    await wait(20);
+    await w.lifecycle("activate");
+    eq((await pics.keys()).map(r => r.url.split("/").pop()).sort(), ["jeddah-v2-wide-day.webp", "kafd-wide-day.webp"], "an update clears out the pictures that were replaced, and only those");
   }
 
   // ---- A release is saved whole, and as itself, or not at all -----------------

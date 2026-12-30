@@ -63,7 +63,8 @@ const snapshot = page => page.evaluate(PROPS => {
   };
   return [...document.querySelectorAll("body, body *")].map(el => {
     const cs = getComputedStyle(el), before = getComputedStyle(el, "::before"), after = getComputedStyle(el, "::after");
-    return [where(el), PROPS.map(p => cs[p]).join("|") + "||" +
+    // A picture is named by its whole address, and each copy has a port of its own.
+    return [where(el), PROPS.map(p => String(cs[p]).split(location.origin + "/").join("")).join("|") + "||" +
       [before.content, before.backgroundColor, before.display, after.content, after.backgroundColor, after.display].join("|")];
   });
 }, PROPS);

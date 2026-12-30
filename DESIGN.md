@@ -1013,7 +1013,9 @@ is its look.
   lights (dawn, day, sunset, night) in two shapes, 6.3 : 1 and 1.6 : 1, in
   `scene/`. Shapes of buildings only: no signs, no logos, nobody's brand. The
   sky behind the towers is a gradient and the sun is drawn, so the panel reads
-  before a picture arrives and without one.
+  before a picture arrives and without one. Devices keep the pictures from one
+  release to the next, so one that is drawn again gets a new name (`pics` in
+  `SCENES`) and its old name goes in `SCENE_RETIRED`, `sw.js`.
 - **There are two views, and each person picks** (2026-12-30, owner: "another
   sky panel ... in Jeddah and Al-Balad ... change between them in the appearance
   tab"). Riyadh is KAFD across the highway; Jeddah is Al-Balad's coral houses
@@ -1023,7 +1025,8 @@ is its look.
   owner's choice), and only the chosen view's pictures are ever fetched. The two
   share everything else on the panel; what differs (where the buildings part, how low they stand,
   what moves) is one entry each in `SCENES`, `src/sky.js`. In Riyadh the metro
-  runs when you clock in or out; in Jeddah a boat sails.
+  runs when you clock in or out; in Jeddah a boat sails, out or home, lit for
+  the hour.
 - **The sun is the day.** Its path runs from the clock-in to the time you can
   leave, the walked part drawn solid. Once you have clocked out it is down and
   the light is sunset's, whatever the hour; at night there is a moon.

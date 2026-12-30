@@ -3069,18 +3069,17 @@
       linear-gradient(#8D8A90 30%, #FFE2A8 30% 78%, #5B5860 78%);
     box-shadow:0 0 5px rgba(255,214,140,.5);
   }
-  /* Jeddah: a boat under a lateen sail, on the strip of water at the foot. */
-  .sky[data-scene="jeddah"] .sky-line{-webkit-mask:linear-gradient(90deg, transparent 41%, #000 52%); mask:linear-gradient(90deg, transparent 41%, #000 52%);}
+  /* Jeddah: the sky comes down to the quay, and a boat under sail crosses the
+     water below it. One picture holds the boat in the four lights. */
+  .sky[data-scene="jeddah"]{--hz:87.2%;}
+  .sky[data-scene="jeddah"] .sky-line{-webkit-mask:linear-gradient(90deg, transparent 62%, #000 70%); mask:linear-gradient(90deg, transparent 62%, #000 70%);}
   .sky[data-scene="jeddah"] .sky-train{
-    --sail:#F6F0E2; --hull:#5A3A22;
-    top:auto; bottom:1.6%; width:2.5%; height:auto; aspect-ratio:1; background:none; box-shadow:none; border-radius:0;
+    top:auto; bottom:2%; width:4.3%; height:auto; aspect-ratio:1; border-radius:0; box-shadow:none;
+    background:url("scene/boat.webp") 33.333% 0 / 400% 100% no-repeat; transform-origin:50% 90%;
   }
-  .sky[data-scene="jeddah"] .sky-train::before, .sky[data-scene="jeddah"] .sky-train::after{content:""; position:absolute;}
-  .sky[data-scene="jeddah"] .sky-train::before{inset:80% 0 0; background:var(--hull); clip-path:polygon(0 0, 22% 34%, 74% 34%, 100% 0, 86% 100%, 14% 100%);}
-  .sky[data-scene="jeddah"] .sky-train::after{inset:0 6% 18% 8%; background:var(--sail); clip-path:polygon(24% 0, 100% 96%, 6% 88%);}
-  html[data-hour="dawn"] .sky[data-scene="jeddah"] .sky-train{--sail:#F3D9C4; --hull:#3E2A1E;}
-  html[data-hour="sunset"] .sky[data-scene="jeddah"] .sky-train{--sail:#EBC19B; --hull:#2E1D16;}
-  html[data-hour="night"] .sky[data-scene="jeddah"] .sky-train{--sail:#7C8797; --hull:#0C0F16;}
+  html[data-hour="dawn"] .sky[data-scene="jeddah"] .sky-train{background-position-x:0;}
+  html[data-hour="sunset"] .sky[data-scene="jeddah"] .sky-train{background-position-x:66.667%;}
+  html[data-hour="night"] .sky[data-scene="jeddah"] .sky-train{background-position-x:100%;}
   .sky-veil{
     position:absolute; inset:0;
     background:
@@ -3101,14 +3100,18 @@
       .sky-lands{right:auto; left:50%; transform:translateX(-50%); aspect-ratio:1500 / 912;}
       .sky-line{-webkit-mask:linear-gradient(90deg, transparent 48%, #000 51%); mask:linear-gradient(90deg, transparent 48%, #000 51%);}
       .sky-train{top:66%; width:9%;}
-      .sky[data-scene="jeddah"] .sky-line{-webkit-mask:none; mask:none;}
-      .sky[data-scene="jeddah"] .sky-train{bottom:27%; width:6%;}
+      /* The boat grows faint as it passes behind "Leave at". */
+      .sky[data-scene="jeddah"] .sky-line{-webkit-mask:linear-gradient(90deg, #000 62%, rgba(0,0,0,.25) 71%); mask:linear-gradient(90deg, #000 62%, rgba(0,0,0,.25) 71%);}
+      .sky[data-scene="jeddah"]{--hz:69.8%;}
+      .sky[data-scene="jeddah"] .sky-train{bottom:25.4%; width:8.4%;}
       .sky-veil{background:linear-gradient(rgba(var(--veil),.66), rgba(var(--veil),.3) 24%, transparent 40%, transparent 48%, rgba(var(--veil),.68) 68%, rgba(var(--veil),.8));}
       html[data-theme="dark"] .sky-veil{background:linear-gradient(rgba(var(--veil),.6), rgba(var(--glass),.1) 38%, rgba(var(--glass),.12) 48%, rgba(var(--veil),.7) 66%, rgba(var(--veil),.86));}
     }
   }
   /* The sun, its path, the moon and the stars. */
   .sky-draw{position:absolute; inset:0; width:100%; height:100%; display:block;}
+  /* Cut at the horizon, so a sun that has set is gone before the ground is in. */
+  .sky-draw.is-far{clip-path:inset(0 0 calc(100% - var(--hz)));}
   .sky-star{fill:#fff; opacity:0; transition:opacity 1.6s ease;}
   .sky-disc{fill:#FFFDF3; transition:fill 1.4s ease;}
   .sky-moon{fill:#F2EFE4; opacity:0;}
@@ -9106,7 +9109,7 @@
               </span>
             </button>
             <button type="button" class="palette-swatch" role="radio" data-view="jeddah" aria-checked="false">
-              <img class="view-mini" src="scene/view-jeddah.webp" width="480" height="180" alt="" loading="lazy" decoding="async">
+              <img class="view-mini" src="scene/view-jeddah-v2.webp" width="480" height="180" alt="" loading="lazy" decoding="async">
               <span class="palette-swatch-text">
                 <span class="palette-swatch-name">Jeddah
                   <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="3" stroke-linecap="round" stroke-linejoin="round"><path d="M4 12.5l5.5 5.5L20 7"/></svg>
@@ -10144,7 +10147,7 @@
      `node tools/stamp-release.mjs` moves it here and in sw.js together, a test
      fails until that has been run, and the published copy gets a label of its
      own from the build. -->
-<script type="module" src="app.js?v=v91"></script>
+<script type="module" src="app.js?v=v92"></script>
 <!-- The rest of what app.js imports, asked for with it instead of after it.
      First visit, 4G at 4x CPU throttle (2026-12-29): the last script lands at
      about 1240ms rather than 1450ms and first paint does not move. The same

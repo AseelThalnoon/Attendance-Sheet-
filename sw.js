@@ -39,7 +39,7 @@
 // The suffix is also the release's build label: index.html loads
 // "app.js?v=<suffix>", crash reports carry it, and tests/regression/
 // crash-handler.js fails when the two differ.
-const CACHE_NAME = "attendance-ledger-shell-v91";
+const CACHE_NAME = "attendance-ledger-shell-v92";
 
 // A fingerprint of every file in SHELL_FILES, as it was when this release was
 // stamped. The worker does not read it. It is here so that this file's bytes
@@ -48,7 +48,7 @@ const CACHE_NAME = "attendance-ledger-shell-v91";
 // moves the label on and writes the new value. With the old network-first
 // worker a forgotten bump cost only the offline copy; now it would leave every
 // installed copy of the app on the previous release.
-const SHELL_FINGERPRINT = "0888340355a46896";
+const SHELL_FINGERPRINT = "ac5003670b8ebe7a";
 
 // Every file needed to boot. Both "./" and "./index.html" are listed: the app is
 // served from a directory root on GitHub Pages, so a navigation request arrives
@@ -153,7 +153,8 @@ const AVATAR_CACHE = "attendance-avatars-v1";
 self.addEventListener("activate", (event) => {
   event.waitUntil(
     caches.keys().then((keys) =>
-      Promise.all(keys.filter((k) => k !== CACHE_NAME && k !== AVATAR_CACHE && k !== SCENE_CACHE).map((k) => caches.delete(k)))
+      Promise.all(keys.filter((k) => k !== CACHE_NAME && k !== AVATAR_CACHE && k !== SCENE_CACHE).map((k) => caches.delete(k))
+        .concat(keys.includes(SCENE_CACHE) ? dropRetired() : []))
     ).then(() => self.clients.claim())
   );
 });
@@ -164,8 +165,15 @@ const APP_ROOT = new URL("./", self.location.href).pathname;
 const APP_ENTRIES = new Set([APP_ROOT, APP_ROOT + "index.html"]);
 // The pictures of the sky (src/sky.js), saved as they are first shown and kept
 // from one release to the next: they are 100KB each and do not change with the
-// app. A picture that does change needs a new file name.
+// app. A picture that does change needs a new file name, and its old one goes
+// in SCENE_RETIRED, so a device does not keep what nothing shows any more.
 const SCENE_CACHE = "attendance-ledger-scene";
+const SCENE_RETIRED = /\/scene\/(jeddah-(wide|tall)-\w+|view-jeddah)\.webp$/;
+async function dropRetired(){
+  const cache = await caches.open(SCENE_CACHE);
+  const old = (await cache.keys()).filter((r) => SCENE_RETIRED.test(r.url));
+  await Promise.all(old.map((r) => cache.delete(r)));
+}
 const SCENE_ROOT = APP_ROOT + "scene/";
 
 function cachedShell(){

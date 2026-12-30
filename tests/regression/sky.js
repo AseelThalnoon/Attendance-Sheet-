@@ -114,11 +114,12 @@ async function contrast(page, selectors){
 }
 
 (async () => {
-  const { words, PARTS, SCENE_IDS } = await import(pathToFileURL(path.join(ROOT, "src", "sky.js")).href);
+  const { words, PARTS, SCENE_IDS, pictureName } = await import(pathToFileURL(path.join(ROOT, "src", "sky.js")).href);
 
   // ---- The pictures ---------------------------------------------------------------
   {
-    const wanted = SCENE_IDS.flatMap(s => PARTS.flatMap(p => ["scene/" + s + "-wide-" + p + ".webp", "scene/" + s + "-tall-" + p + ".webp"]).concat("scene/view-" + s + ".webp"))
+    const wanted = SCENE_IDS.flatMap(s => PARTS.flatMap(p => ["wide", "tall"].map(k => "scene/" + pictureName(s, k, p) + ".webp")))
+      .concat(fs.readFileSync(path.join(ROOT, "index.html"), "utf8").match(/scene\/(view-[\w-]+|boat)\.webp/g))
       .concat(PARTS.slice(0, 3).map(p => "scene/cloud-" + p + ".webp")).sort();
     const there = fs.readdirSync(path.join(ROOT, "scene")).map(f => "scene/" + f).sort();
     ok(JSON.stringify(there) === JSON.stringify(wanted), "every hour of each place has its two pictures, and nothing else is in the folder", there.join(" "));
@@ -179,7 +180,7 @@ async function contrast(page, selectors){
       ok(s.start[0] > s.btn[1], "its path starts clear of the button", JSON.stringify([s.btn, s.start]));
       ok(!s.seal, "the rail's card steps aside for it");
       ok(s.land === 1, "one picture is showing", String(s.land));
-      ok(s.asked.length === 2 && s.asked.every(n => /-day\.webp$/.test(n)), "and only this hour's were asked for as the app opened", s.asked.join(" "));
+      ok(s.asked.length === 3 && s.asked.every(n => /-day\.webp$/.test(n) || n === "boat.webp"), "and only this hour's, and the boat, were asked for as the app opened", s.asked.join(" "));
 
       await goTab(p, "log");
       const log = await p.evaluate(() => ({ name: document.getElementById("headTabName").textContent, sky: [".sky", ".quick-clock", ".sky-end", ".head-date"].filter(q => document.querySelector(q).getClientRects().length),
@@ -309,7 +310,7 @@ async function contrast(page, selectors){
     try {
       await p.waitForFunction(() => document.querySelector(".sky-land.is-on"));
       let s = await look();
-      ok(s.on === `jeddah-${kind}-day.webp` && s.scene === "jeddah" && s.tile === "jeddah", `${name}: Jeddah until somebody chooses`, JSON.stringify(s));
+      ok(s.on === pictureName("jeddah", kind, "day") + ".webp" && s.scene === "jeddah" && s.tile === "jeddah", `${name}: Jeddah until somebody chooses`, JSON.stringify(s));
       await open();
       await p.locator("#viewGrid").scrollIntoViewIfNeeded();
       await p.waitForFunction(() => [...document.querySelectorAll(".view-mini")].every(i => i.complete && i.naturalWidth), null, { timeout: 8000 }).catch(() => {});
@@ -331,7 +332,7 @@ async function contrast(page, selectors){
       ok(s.saved.sky === "kafd" && s.saved.palette === "slate" && s.saved.mode === "dark", `${name}: a new palette and mode leave the view as it was`, JSON.stringify(s.saved));
       await p.reload();
       await p.waitForFunction(() => document.querySelector(".sky-land.is-on"), null, { timeout: 20000 });
-      const asked = await p.evaluate(() => performance.getEntriesByType("resource").map(r => r.name.split("/").pop()).filter(n => /^(kafd|jeddah)-/.test(n)));
+      const asked = await p.evaluate(() => performance.getEntriesByType("resource").map(r => r.name.split("/").pop()).filter(n => /^(kafd|jeddah)-|^boat/.test(n)));
       ok(asked.length && asked.every(n => n.startsWith("kafd-")), `${name}: opened again it is Riyadh from the start, and Jeddah is not fetched`, asked.join(" "));
       await open();
       await p.focus('#viewGrid [data-view="kafd"]'); await p.keyboard.press("ArrowRight");
@@ -386,7 +387,7 @@ async function contrast(page, selectors){
       await h.page.waitForFunction(() => { const all = [...document.querySelectorAll(".sky-lands > img")]; return all.length === 2 && all.every(i => i.complete && i.naturalWidth); }, null, { timeout: 20000 });
       await settle(h.page, 1500);
       const on = await h.page.evaluate(() => [...document.querySelectorAll(".sky-land.is-on")].map(i => i.src.split("/").pop()).join(" "));
-      ok(on === "jeddah-tall-sunset.webp", `a day already done ends at sunset when the ${late} picture comes last`, on);
+      ok(on === pictureName("jeddah", "tall", "sunset") + ".webp", `a day already done ends at sunset when the ${late} picture comes last`, on);
     } finally { await h.close(); }
   }
 
@@ -441,7 +442,7 @@ async function contrast(page, selectors){
       await p.click("#bnClockBtn");
       await p.waitForFunction(() => window.__seen.trains.length === 2, null, { timeout: 8000 });
       const home = await p.evaluate(() => ({ last: window.__seen.last, faces: getComputedStyle(document.querySelector(".sky-train")).transform }));
-      ok(home.last[0] > home.last[1] && /^matrix\(-1,/.test(home.faces), "and clocking in brings it home, facing the way it sails", JSON.stringify(home));
+      ok(home.last[0] > home.last[1] && /^matrix\(-(1|0\.99)/.test(home.faces), "and clocking in brings it home, facing the way it sails", JSON.stringify(home));
       ok(h.errors.length === 0, "Jeddah: no script errors", h.errors.join(" | "));
     } finally { await h.close(); }
   }
