@@ -556,7 +556,7 @@ import "./src/i18n-ar-5.js";
 import { monthPage, yearPage } from "./src/recap-view.js";
 import { stepIn, positions, slideFrom, leave, flash, enter, pill, crossfade, arrive } from "./src/motion.js";
 import { keepHour, foldControl, drawRing } from "./src/sidebar.js";
-import { mountSky, isTight, paintSky, openSky, warmSky, train, words as skyWords } from "./src/sky.js";
+import { mountSky, setScene, SCENE_IDS, isTight, paintSky, openSky, warmSky, train, words as skyWords } from "./src/sky.js";
 
 (function(){
   "use strict";
@@ -3272,6 +3272,8 @@ import { mountSky, isTight, paintSky, openSky, warmSky, train, words as skyWords
   // CSS (see the palette blocks in index.html); this only decides which two
   // attributes sit on <html>, which is why adding a seventh palette is a
   // stylesheet change plus one more tile in the markup, not a change here.
+  // Beside them, the view at the top of the Overview (2026-12-30): Riyadh or
+  // Jeddah, drawn by src/sky.js.
   //
   // The preference is DEVICE-local, deliberately, and the copy in the panel
   // says so. It is not the same call the avatar made when it moved from
@@ -3288,7 +3290,7 @@ import { mountSky, isTight, paintSky, openSky, warmSky, train, words as skyWords
   try{ systemDark = window.matchMedia("(prefers-color-scheme: dark)"); }catch(e){}
 
   function readAppearance(){
-    var out = {palette:"atrium", mode:"system"};
+    var out = {palette:"atrium", mode:"system", sky:"kafd"};
     // theme-boot.js already resolved and applied this before first paint; read
     // its answer back off the DOM rather than re-parsing storage, so there is
     // one place that decides and this one cannot disagree with what is on
@@ -3298,10 +3300,15 @@ import { mountSky, isTight, paintSky, openSky, warmSky, train, words as skyWords
     var m = root.getAttribute("data-theme-mode");
     if(PALETTE_IDS.indexOf(p) !== -1) out.palette = p;
     if(MODE_IDS.indexOf(m) !== -1) out.mode = m;
+    var v = root.getAttribute("data-sky");
+    if(SCENE_IDS.indexOf(v) !== -1) out.sky = v;
     return out;
   }
 
   var appearance = readAppearance();
+  setScene(appearance.sky);
+  // The same choices with one of them changed.
+  function withLook(change){ return Object.assign({}, appearance, change); }
 
   function resolveMode(mode){
     if(mode === "light" || mode === "dark") return mode;
@@ -3315,6 +3322,8 @@ import { mountSky, isTight, paintSky, openSky, warmSky, train, words as skyWords
     root.setAttribute("data-palette", next.palette);
     root.setAttribute("data-theme", resolved);
     root.setAttribute("data-theme-mode", next.mode);
+    root.setAttribute("data-sky", next.sky);
+    setScene(next.sky);
     if(window.__applyThemeColor) window.__applyThemeColor();
 
     if(persist){
@@ -3356,6 +3365,11 @@ import { mountSky, isTight, paintSky, openSky, warmSky, train, words as skyWords
         ? "Following this device, which is currently " + resolved + "."
         : "Always " + appearance.mode + ", whatever this device is set to.";
     }
+    document.querySelectorAll("#viewGrid [data-view]").forEach(function(btn){
+      var on = btn.getAttribute("data-view") === appearance.sky;
+      btn.setAttribute("aria-checked", on ? "true" : "false");
+      btn.tabIndex = on ? 0 : -1;
+    });
     var grid = document.getElementById("paletteGrid");
     if(grid){
       Array.prototype.forEach.call(grid.querySelectorAll("[data-palette]"), function(btn){
@@ -3416,18 +3430,24 @@ import { mountSky, isTight, paintSky, openSky, warmSky, train, words as skyWords
   // and stays a plain change.
   initRadioGroup(document.getElementById("modeSeg"), "data-mode", function(mode){
     if(MODE_IDS.indexOf(mode) === -1) return;
-    crossfade(function(){ applyAppearance({palette: appearance.palette, mode: mode}, true); });
+    crossfade(function(){ applyAppearance(withLook({mode: mode}), true); });
   });
   // The sidebar's own switch. It answers for what is on screen, so a device
   // that is dark by its own setting goes light, and stays as chosen.
   onId("railNight", "click", function(){
     var mode = resolveMode(appearance.mode) === "dark" ? "light" : "dark";
-    crossfade(function(){ applyAppearance({palette: appearance.palette, mode: mode}, true); });
+    crossfade(function(){ applyAppearance(withLook({mode: mode}), true); });
   });
   foldControl(document.getElementById("railFold"), function(){ positionRailIndicator(); });
   initRadioGroup(document.getElementById("paletteGrid"), "data-palette", function(palette){
     if(PALETTE_IDS.indexOf(palette) === -1) return;
-    crossfade(function(){ applyAppearance({palette: palette, mode: appearance.mode}, true); });
+    crossfade(function(){ applyAppearance(withLook({palette: palette}), true); });
+  });
+  // The rest of that place's day is fetched a little later, as on opening.
+  initRadioGroup(document.getElementById("viewGrid"), "data-view", function(view){
+    if(SCENE_IDS.indexOf(view) === -1 || view === appearance.sky) return;
+    applyAppearance(withLook({sky: view}), true);
+    setTimeout(warmSky, 3000);
   });
 
   // Only while following the system: an explicit Light or Dark is a decision

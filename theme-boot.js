@@ -46,9 +46,11 @@
   var KEY = "attendance.appearance";
   var PALETTES = ["atrium", "slate", "terracotta", "studio", "moss", "plum", "ledger"];
   var MODES = ["light", "dark", "system"];
+  var SKIES = ["kafd", "jeddah"];
 
   var palette = "atrium";
   var mode = "system";
+  var sky = "kafd";
 
   // localStorage throws rather than returning null in a few real situations —
   // Safari's private mode historically, and any browser set to block site
@@ -59,6 +61,7 @@
       var saved = JSON.parse(raw);
       if (saved && PALETTES.indexOf(saved.palette) !== -1) palette = saved.palette;
       if (saved && MODES.indexOf(saved.mode) !== -1) mode = saved.mode;
+      if (saved && SKIES.indexOf(saved.sky) !== -1) sky = saved.sky;
     }
   } catch (e) { /* defaults stand */ }
 
@@ -80,6 +83,7 @@
   root.setAttribute("data-palette", palette);
   root.setAttribute("data-theme", resolve(mode));
   root.setAttribute("data-theme-mode", mode);
+  root.setAttribute("data-sky", sky);
 
   // The sidebar's two: the part of the day its light follows, and whether this
   // device keeps it folded to its icons. Both change what the first paint looks

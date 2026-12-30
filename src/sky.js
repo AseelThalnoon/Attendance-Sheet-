@@ -1,11 +1,13 @@
-// The sky over the Overview (2026-12-29, owner: "Do it", to a preview): the
-// view across the highway to Riyadh's financial district, lit for dawn, day,
-// sunset or night. The sun travels behind the towers from the minute you
-// clocked in to the minute you can leave, and is down once you have left.
+// The sky over the Overview (2026-12-29, owner: "Do it", to a preview): a
+// view of Riyadh's financial district across the highway, or of Jeddah across
+// its lagoon (2026-12-30; each person picks in Settings > Appearance), lit for
+// dawn, day, sunset or night. The sun travels behind the towers from the
+// minute you clocked in to the minute you can leave, and is down once you have
+// left.
 //
-// The pictures (scene/) were made for this app as one 3D scene lit four ways:
-// shapes of buildings, no signs and no logos. Only the towers and the road are
-// a picture. The sky behind them is a gradient, the sun and its path are drawn
+// The pictures (scene/) were made for this app, each place one 3D scene lit
+// four ways: shapes of buildings, no signs and no logos. Only the buildings and
+// the ground are a picture. The sky behind them is a gradient, the sun and its path are drawn
 // here, and the words are the page's own text, so all of it still reads before
 // a picture arrives or if one never does.
 //
@@ -17,12 +19,22 @@ import { t } from "./i18n.js";
 export var PARTS = ["dawn", "day", "sunset", "night"];
 var DIR = "scene/";
 var SOFT = "cubic-bezier(.22,1,.36,1)";
-// Where one tower ends and the next begins, as shares of a picture's width,
-// and how far down its horizon is. The opening raises one slot at a time.
-var CUTS = { wide: [.3, .42, .5, .538, .571, .596, .62, .632, .662, .701, .729, .746, .776, .787, .816, .858, .899, .949, 1],
-             tall: [0, .11, .22, .285, .345, .39, .413, .472, .55, .63, .692, .722, .78, .812, .865, .9, 1] };
-var GROUND = { wide: .872, tall: .652 };
-var LINE = { wide: .665, tall: .47 };      // where the metro line leaves the station
+// The places. cuts: where one building ends and the next begins, as shares of
+// a picture's width; the opening raises one slot at a time. ground: how far
+// down the picture they stand. line: where what moves sets off from, the metro
+// at its station in Riyadh and a boat on the water in Jeddah.
+var SCENES = {
+  kafd: {
+    cuts: { wide: [.3, .42, .5, .538, .571, .596, .62, .632, .662, .701, .729, .746, .776, .787, .816, .858, .899, .949, 1],
+            tall: [0, .11, .22, .285, .345, .39, .413, .472, .55, .63, .692, .722, .78, .812, .865, .9, 1] },
+    ground: { wide: .872, tall: .652 }, line: { wide: .665, tall: .47 } },
+  jeddah: {
+    cuts: { wide: [.3, .356, .392, .439, .479, .525, .564, .61, .643, .678, .709, .766, .846, .902, .96, 1],
+            tall: [0, .045, .127, .204, .283, .353, .419, .478, .6, .759, .868, 1] },
+    ground: { wide: .921, tall: .697 }, line: { wide: .4, tall: -.12 }, water: true }
+};
+export var SCENE_IDS = Object.keys(SCENES);
+var place = "kafd", lastShape = "";
 
 // ---------- What it says ----------
 // day: { own, phone, tight, loaded, state: "none"|"open"|"done", now, since, out,
@@ -87,6 +99,7 @@ export function mountSky(head){
   panel = head;
   sky = head && head.querySelector(".sky");
   if(!sky) return;
+  sky.setAttribute("data-scene", place);
   var seed = 5, stars = "";
   function rnd(){ return (seed = seed * 16807 % 2147483647) / 2147483647; }
   for(var i = 0; i < 60; i++) stars += '<circle class="sky-star" cx="' + (rnd() * 100).toFixed(2) + '%" cy="' + (4 + rnd() * 48).toFixed(2) + '%" r="' + (.35 + rnd() * .55).toFixed(2) + '"/>';
@@ -126,11 +139,15 @@ function picture(name, cls, into){
 // it is ready, so there is never a gap between two.
 function show(){
   if(!geo) return null;
-  var p = part(), img = wanted = picture("kafd-" + (geo.tall ? "tall" : "wide") + "-" + p, "sky-land", lands);
+  var p = part(), img = picture(place + "-" + lastShape + "-" + p, "sky-land", lands);
   if(p !== "night"){
     var c = picture("cloud-" + p, "sky-cloud", el.clouds);
     c.setAttribute("data-part", p);
   }
+  return bring(img);
+}
+function bring(img){
+  wanted = img;
   // It may come while another tab is open, and is then there on the way back.
   if(img !== shown) img.__ready.then(function(){
     if(img === shown || img !== wanted) return;
@@ -141,6 +158,22 @@ function show(){
     img.classList.add("is-on");
   }, function(){});
   return img;
+}
+
+// The other place. It is chosen in Settings, where there is no sky on the
+// page: the old view goes at once and the new one is asked for, so that it is
+// the one there on the way back.
+export function setScene(name){
+  if(!SCENES[name] || name === place) return;
+  place = name;
+  if(!sky) return;
+  sky.setAttribute("data-scene", name);
+  if(rail.getAnimations) rail.getAnimations().forEach(function(x){ x.cancel(); });
+  if(box){ opening = 0; endRise(); }
+  if(geo && visible()){ show(); return; }
+  if(shown) shown.classList.remove("is-on");
+  shown = null;
+  if(lastShape) bring(picture(name + "-" + lastShape + "-" + part(), "sky-land", lands));
 }
 
 // ---------- The sun ----------
@@ -172,6 +205,7 @@ function layout(){
     if(x1 - x0 < 260){ room = false; x0 = Math.max(34, x1 - 260); }
   }
   if(!geo || geo.w !== w || geo.h !== h) sun = null;
+  lastShape = tall ? "tall" : "wide";
   geo = { w: w, h: h, tall: tall, x0: x0, x1: x1, y: y, amp: Math.max(36, tall ? y - head - 12 : y - 38) };
   tight = tall || !room || h - y < 32;
   panel.classList.toggle("is-tight", tight);
@@ -223,7 +257,7 @@ function endRise(){
 // windows come on once they are up.
 function rise(img){
   endRise();
-  var kind = shape(), ground = GROUND[kind], w = panel.clientWidth / lands.offsetWidth, seen = kind === "tall" ? [.5 - w / 2, .5 + w / 2] : [1 - w, 1];
+  var kind = shape(), cuts = SCENES[place].cuts[kind], ground = SCENES[place].ground[kind], w = panel.clientWidth / lands.offsetWidth, seen = kind === "tall" ? [.5 - w / 2, .5 + w / 2] : [1 - w, 1];
   var dark = part() !== "day", n = 0, last = 0, my = opening;
   if(shown && shown !== img) shown.classList.remove("is-on");
   shown = img;
@@ -232,8 +266,8 @@ function rise(img){
   box = document.createElement("div");
   box.className = "sky-rise";
   box.__img = img;
-  CUTS[kind].slice(1).forEach(function(b, i){
-    var a = i ? CUTS[kind][i] : 0;
+  cuts.slice(1).forEach(function(b, i){
+    var a = i ? cuts[i] : 0;
     if(b <= seen[0] || a >= seen[1]) return;
     var slot = document.createElement("div"), tower = new Image(), delay = 120 + n++ * 62;
     slot.style.clipPath = "inset(0 " + ((1 - b) * 100) + "% " + ((1 - ground) * 100) + "% " + (a * 100) + "%)";
@@ -243,6 +277,8 @@ function rise(img){
     if(dark) tower.animate([{ filter: "brightness(.42)" }, { filter: "brightness(.42)", offset: .55 }, { filter: "none" }], { duration: 1500, delay: delay, fill: "backwards" });
     last = delay + (dark ? 1500 : 1000);
   });
+  // The lagoon has the whole view in it: it comes as the buildings do.
+  if(SCENES[place].water) img.animate([{ opacity: 0 }, { opacity: 0, offset: .3 }, { opacity: 1 }], { duration: last });
   lands.insertBefore(box, rail.parentNode);
   setTimeout(function(){
     if(my !== opening) return;
@@ -277,21 +313,22 @@ export function openSky(){
   }, skip);
 }
 // The metro: out of the station when the app opens and when you clock out,
-// into it when you clock in.
+// into it when you clock in. In Jeddah a boat sails out and home the same way,
+// slower, and turned to face where it is going.
 export function train(home){
   if(!visible() || still() || document.hidden || !rail.animate) return;
-  var w = lands.offsetWidth, a = LINE[shape()] * w, b = w * 1.02;
+  var w = lands.offsetWidth, boat = !!SCENES[place].water, a = SCENES[place].line[shape()] * w, b = w * 1.02, turn = boat && home ? " scaleX(-1)" : "";
   rail.getAnimations().forEach(function(x){ x.cancel(); });
-  rail.animate([{ transform: "translateX(" + (home ? b : a) + "px)", opacity: 1 }, { transform: "translateX(" + (home ? a : b) + "px)", opacity: 1 }],
-    { duration: shape() === "tall" ? 5200 : 6400, easing: home ? "cubic-bezier(.2,.6,.4,1)" : "cubic-bezier(.6,0,.8,.4)" });
+  rail.animate([{ transform: "translateX(" + (home ? b : a) + "px)" + turn, opacity: 1 }, { transform: "translateX(" + (home ? a : b) + "px)" + turn, opacity: 1 }],
+    { duration: (shape() === "tall" ? 5200 : 6400) * (boat ? 1.8 : 1), easing: boat ? "cubic-bezier(.4,.1,.6,.9)" : home ? "cubic-bezier(.2,.6,.4,1)" : "cubic-bezier(.6,0,.8,.4)" });
 }
 
 // The rest of the day's pictures, fetched one at a time once the app is idle,
 // so sunset is on the device before you clock out, and the sky is whole
 // without a connection. Not on a connection set to save data.
 export function warmSky(){
-  if(!visible() || (navigator.connection && navigator.connection.saveData)) return;
-  var kind = shape(), names = PARTS.map(function(p){ return "kafd-" + kind + "-" + p; }).concat(PARTS.slice(0, 3).map(function(p){ return "cloud-" + p; }));
+  if(!lastShape || (navigator.connection && navigator.connection.saveData)) return;
+  var names = PARTS.map(function(p){ return place + "-" + lastShape + "-" + p; }).concat(PARTS.slice(0, 3).map(function(p){ return "cloud-" + p; }));
   names = names.filter(function(n){ return !made[n]; });
   // As pictures, not with fetch(): Safari logs a fetch cut off by leaving the
   // page as a fault, and then the next one, and the next. One that does not
