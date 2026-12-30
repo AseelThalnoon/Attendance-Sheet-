@@ -4910,13 +4910,18 @@ import { mountSky, isTight, paintSky, openSky, warmSky, train, words as skyWords
     return {
       own: isOwnData, phone: phoneWidth.matches, tight: isTight(), loaded: !dataLoadFailed() && (!!dataLoadedAt || deviceCopyShowing),
       state: s ? "open" : done ? "done" : "none",
-      now: formatTime12(nowTimeStr()),
+      now: clockWithSeconds(new Date()),
       since: s ? s.since : done ? formatTime12(e.clockIn) : "",
       out: done ? formatTime12(e.clockOut) : "",
       leave: s ? s.leave : "", toGo: s ? s.toGo : "", hoursDone: !!s && s.done, share: s ? s.share : 0,
       worked: c && c.workedMin !== null ? minutesToHoursStr(c.workedMin) : todayStatus,
       status: t(todayStatus === "Not logged" && isOwnData ? "Not clocked in yet" : todayStatus)
     };
+  }
+  // "1:20:45 PM". The running clock alone has seconds; what is recorded, and
+  // every other time in the app, is to the minute.
+  function clockWithSeconds(d){
+    return formatTime12(pad2(d.getHours()) + ":" + pad2(d.getMinutes())).replace(" ", ":" + pad2(d.getSeconds()) + " ");
   }
   function setText(id, text){
     var el = document.getElementById(id);
@@ -4927,6 +4932,8 @@ import { mountSky, isTight, paintSky, openSky, warmSky, train, words as skyWords
     setText("skyLabel", w.label);
     setText("liveClock", w.value);
     setText("skySub", w.sub);
+    setText("skyNow", w.now);
+    document.getElementById("qcNow").hidden = !w.now;
     setText("skyStart", w.start);
     setText("skyEnd", w.end);
     greet();
